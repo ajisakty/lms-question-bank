@@ -1,0 +1,124 @@
+// Shared helpers for every page. Load this file BEFORE the page's own JS file.
+
+/**
+ * Call the backend API.
+ *   api("GET", "/accounts")
+ *   api("POST", "/accounts", { id_number: "E001", name: "Budi" })
+ *   api("POST", "/questions/1/image", formData)
+ * Returns the JSON body. Throws Error(message) when the request fails.
+ */
+async function api(method, url, body) {
+  const options = { method, credentials: "same-origin", headers: {} };
+  if (body instanceof FormData) {
+    options.body = body;
+  } else if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+
+  const response = await fetch("/api" + url, options);
+  if (response.status === 204) return null;
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    // Not logged in (or session expired) -> back to login page
+    if (response.status === 401 && !location.pathname.endsWith("/login.html")) {
+      location.href = "/login.html";
+    }
+    const error = new Error((data && data.message) || "Request failed");
+    error.details = data && data.details; // e.g. list of row errors from an Excel import
+    throw error;
+  }
+  return data;
+}
+
+/** Start page of each role. */
+function homePageFor(role) {
+  if (role === "exam_manager") return "/manager/review.html";
+  if (role === "examiner") return "/examiner/questions.html";
+  return "/login.html";
+}
+
+/** Menu links per role, shown in <nav id="nav-links"> */
+const NAV_LINKS = {
+  exam_manager: [
+    ["Review", "/manager/review.html"],
+    ["Accounts", "/manager/accounts.html"],
+    ["Master Data", "/manager/master-data.html"],
+  ],
+  examiner: [["My Questions", "/examiner/questions.html"]],
+};
+
+/**
+ * Call at the top of every protected page.
+ * Checks login + role, fills the header, and wires the Logout button.
+ * requiredRole = null allows every logged-in role.
+ */
+async function initPage(requiredRole) {
+  const user = await api("GET", "/auth/me");
+  if (requiredRole && user.role !== requiredRole) {
+    location.href = homePageFor(user.role);
+    return null;
+  }
+  const nav = document.getElementById("nav-links");
+  if (nav) {
+    nav.innerHTML = (NAV_LINKS[user.role] || [])
+      .map(([label, url]) => {
+        const active = location.pathname === url ? " bg-blue-800 text-white" : "";
+        return `<a href="${url}" class="nav-link${active}">${label}</a>`;
+      })
+      .join("");
+  }
+  document.getElementById("user-name").textContent = `${user.name} (${user.id_number})`;
+  document.getElementById("logout-btn").addEventListener("click", async () => {
+    await api("POST", "/auth/logout");
+    location.href = "/login.html";
+  });
+  return user;
+}
+
+/** ALWAYS use this when putting user data inside innerHTML. */
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/** Show a message in an element. type = "error" | "success". Empty text hides it. */
+function showMessage(element, text, type = "error") {
+  element.textContent = text;
+  element.className = type === "error" ? "alert-error" : "alert-success";
+  element.hidden = !text;
+}
+
+/** Read a value from the page URL, e.g. getParam("id") for /question-detail.html?id=5 */
+function getParam(name) {
+  return new URLSearchParams(location.search).get(name);
+}
+
+/** Format an ISO datetime from the API (UTC) in the local time zone. */
+function formatDate(value) {
+  return value ? new Date(value).toLocaleString() : "";
+}
+
+const STATUS_STYLES = {
+  draft: "bg-yellow-100 text-yellow-800",
+  needs_revision: "bg-orange-100 text-orange-800",
+  approved: "bg-green-100 text-green-800",
+  retired: "bg-gray-200 text-gray-700",
+};
+
+function statusBadge(status) {
+  return `<span class="badge ${STATUS_STYLES[status] || ""}">${escapeHtml(status.replace("_", " "))}</span>`;
+}
+
+/** Fill a <select> with master data. firstOption = label for an empty choice (optional). */
+async function fillMasterSelect(select, masterType, firstOption, activeOnly = true) {
+  const items = await api("GET", `/master/${masterType}?active_only=${activeOnly}`);
+  select.innerHTML =
+    (firstOption ? `<option value="">${escapeHtml(firstOption)}</option>` : "") +
+    items.map((i) => `<option value="${escapeHtml(i.code)}">${escapeHtml(i.code)} — ${escapeHtml(i.name)}</option>`).join("");
+}

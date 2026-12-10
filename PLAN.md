@@ -1,0 +1,284 @@
+# PLAN.md — Roadmap Pengembangan
+
+> Baca `AGENT.md` dulu (konteks, tabel database, aturan bisnis).
+> Semua nama di kode (tabel, field, endpoint, enum, label UI) pakai **Bahasa Inggris**.
+
+## Cara Kerja
+
+1. Kerjakan checklist **berurutan**, satu item per satu item.
+2. Setiap selesai 1 item: jalankan aplikasi, cek manual di browser / `/docs`, jalankan `pytest`.
+3. Kalau lulus, centang `[x]`. Kalau ada yang tidak jelas, **tanya user**, jangan menebak.
+4. Prinsip: **pilih cara paling sederhana yang berfungsi.** Jangan tambah library, layer, atau fitur yang tidak diminta.
+
+**Fase aktif: Fase 1 — Question Bank (Examiner + Exam Manager).** Role Student & ujian belum dikerjakan.
+
+---
+
+## Persiapan
+
+- Python **3.15** (semua library di bawah sudah dicek tersedia untuk 3.15)
+- Tailwind Standalone CLI **v3.4.x** (bukan v4, karena v4 tidak memakai `tailwind.config.js`)
+- Buat virtual environment: `python -m venv .venv` lalu `.venv\Scripts\activate` dan `pip install -r requirements.txt`
+- `requirements.txt`:
+  ```
+  fastapi
+  uvicorn
+  sqlmodel
+  python-multipart   # untuk upload file
+  itsdangerous       # untuk session cookie
+  pillow             # cek file gambar
+  pytest
+  httpx              # dibutuhkan TestClient
+  pyinstaller
+  ```
+- Menjalankan saat development:
+  ```
+  python -m backend.app.cli init-db
+  python -m backend.app.cli create-manager
+  uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+  ```
+- Database dibuat dengan `SQLModel.metadata.create_all()`. Tidak pakai migration tool. Kalau struktur tabel berubah saat development, hapus `storage/lms.db` lalu `init-db` ulang.
+
+## Struktur Folder
+
+```
+lms-question-bank/
+├── backend/
+│   ├── app/
+│   │   ├── main.py        # buat app, daftarkan router, middleware, static files
+│   │   ├── config.py      # semua path & konstanta
+│   │   ├── db.py          # koneksi SQLite + get_session()
+│   │   ├── models.py      # semua tabel SQLModel
+│   │   ├── auth.py        # hash password, get_current_user(), require_role()
+│   │   ├── errors.py      # AppError + format error
+│   │   ├── cli.py         # init-db, create-manager, backup
+│   │   └── routers/
+│   │       ├── auth.py
+│   │       ├── accounts.py
+│   │       ├── master.py
+│   │       └── questions.py
+│   └── tests/
+├── frontend/
+│   ├── pages/             # file HTML
+│   ├── static/
+│   │   ├── css/app.css    # hasil build Tailwind
+│   │   ├── js/            # api.js + 1 file JS per halaman
+│   │   └── fonts/, icons/
+│   └── tailwind/input.css, tailwind.config.js
+├── tools/tailwindcss.exe  # tidak di-commit
+└── storage/               # data runtime, tidak di-commit
+    ├── lms.db
+    ├── secret.key
+    ├── question_images/{question_id}/{uuid}.{ext}
+    └── backups/
+```
+
+Catatan:
+- Kalau file mulai terlalu panjang (> ~400 baris), boleh dipecah. Selain itu, jangan buat folder/file tambahan.
+- Saat jalan sebagai `.exe`, folder `storage/` ada **di samping file `.exe`**. Cara cek di `config.py`:
+  ```python
+  if getattr(sys, "frozen", False):
+      BASE_DIR = Path(sys.executable).parent
+  else:
+      BASE_DIR = Path(__file__).resolve().parents[2]
+  ```
+
+## Frontend (offline)
+
+- **Tidak boleh pakai CDN** (Tailwind CDN, Google Fonts, dll). Semua file diambil dari `/static/...`.
+- Build CSS di PC developer saja (PC client tidak perlu apa-apa):
+  ```
+  tools\tailwindcss.exe -c frontend\tailwind\tailwind.config.js -i frontend\tailwind\input.css -o frontend\static\css\app.css --minify
+  ```
+  Ulangi build setiap menambah class Tailwind baru, lalu commit `app.css`.
+- `api.js` berisi 1 fungsi `api(method, url, body)` untuk semua `fetch`:
+  - kalau respons `401` → pindah ke halaman login
+  - kalau error lain → tampilkan `message` dari respons
+- Daftar halaman:
+
+| Halaman | Untuk |
+|---|---|
+| `login.html` | semua |
+| `examiner/questions.html` | list soal milik sendiri |
+| `examiner/question-form.html` | tambah / edit / buat versi baru |
+| `manager/review.html` | list semua soal (default filter `draft`) |
+| `question-detail.html` | detail + gambar + riwayat + tombol aksi sesuai role |
+| `manager/accounts.html` | kelola akun Examiner |
+| `manager/master-data.html` | kelola Aircraft Type, ATA Chapter, Level |
+
+### Prioritas saat ini: API dulu, UI seadanya
+UI final akan dibuat user dengan **Google Stitch**. Sampai itu siap:
+- Fokus utama: **semua endpoint API selesai + test lulus**.
+- Halaman HTML cukup **sederhana & fungsional** (form + tabel polos) — hanya untuk mencoba API. Jangan habiskan waktu untuk tampilan.
+- Logika JS tetap dipisah per halaman di `static/js/`, supaya nanti bisa dipakai ulang di HTML hasil Stitch.
+
+### Langkah integrasi HTML dari Google Stitch (dikerjakan nanti)
+Hasil export Stitch **tidak bisa langsung dipakai offline**. Untuk setiap file dari Stitch:
+1. **Hapus** `<script src="https://cdn.tailwindcss.com...">` dan blok `<script>tailwind.config = {...}</script>`. Pindahkan isi `theme` dari blok itu ke `frontend/tailwind/tailwind.config.js`.
+2. Kalau URL CDN memuat `?plugins=forms,container-queries`, aktifkan plugin yang sama di `tailwind.config.js` (`require("@tailwindcss/forms")`, dst. — sudah tersedia di Standalone CLI).
+3. **Hapus** `<link>` Google Fonts & Material Symbols. Download file font `.woff2`-nya ke `static/fonts/`, lalu daftarkan dengan `@font-face` di `input.css`.
+4. Ganti gambar dari `lh3.googleusercontent.com` / URL luar dengan file lokal atau hapus.
+5. Tambahkan `<link rel="stylesheet" href="/static/css/app.css">` + `<script src="/static/js/api.js">` + JS halaman.
+6. Ganti data contoh (dummy) dengan elemen ber-`id` yang diisi oleh JS lewat `api()`. Samakan `id` dengan yang dipakai di JS halaman lama, atau sesuaikan JS-nya.
+7. Simpan di `frontend/pages/` dengan nama file yang sama (lihat tabel halaman di atas), lalu build ulang CSS.
+8. Cek: buka DevTools → tab Network, pastikan **tidak ada** request ke domain luar.
+
+---
+
+## API (wajib diikuti)
+
+Base URL: `http://<server-ip>:8000/api` · format JSON.
+Semua endpoint **wajib login**, kecuali `POST /auth/login`.
+
+### Auth
+| Method | Endpoint | Body | Hasil |
+|---|---|---|---|
+| POST | `/auth/login` | `{ id_number, password }` | `{ id, id_number, name, role }` + cookie sesi |
+| POST | `/auth/logout` | — | 204 |
+| GET | `/auth/me` | — | user yang sedang login |
+
+- Form login: kolom **ID Number** + kolom **Password** (keterangan: "Exam Manager only").
+- `exam_manager` → password wajib & harus cocok. `examiner` → password diabaikan.
+- ID tidak ada / akun nonaktif / password salah → 401, pesan: `Invalid ID number or password`.
+- Sesi: `SessionMiddleware` dari Starlette, isi `request.session["account_id"]`.
+
+### Accounts (Exam Manager)
+| Method | Endpoint | Body | Hasil |
+|---|---|---|---|
+| GET | `/accounts` | query: `role`, `search` | list akun (tanpa password_hash) |
+| POST | `/accounts` | `{ id_number, name }` | akun baru, role selalu `examiner` |
+| PUT | `/accounts/{id}` | `{ name, is_active }` | akun ter-update (hanya akun examiner) |
+
+Tidak ada hapus akun — pakai `is_active = false`.
+
+### Master Data
+`{type}` = `aircraft-types` / `ata-chapters` / `levels`
+
+| Method | Endpoint | Body | Akses |
+|---|---|---|---|
+| GET | `/master/{type}` | query: `active_only` (default `true`) | semua user |
+| POST | `/master/{type}` | `{ code, name }` | Exam Manager |
+| PUT | `/master/{type}/{id}` | `{ name, is_active }` | Exam Manager |
+
+### Questions
+| Method | Endpoint | Body | Akses |
+|---|---|---|---|
+| POST | `/questions` | `{ code, question_text, options, correct_answer, aircraft_type, ata_chapter, level, previous_version_id? }` | Examiner |
+| GET | `/questions` | query: `status, aircraft_type, ata_chapter, level, created_by, search, page, page_size` | Examiner (miliknya saja), Exam Manager (semua) |
+| GET | `/questions/{id}` | — | Examiner (miliknya), Exam Manager |
+| PUT | `/questions/{id}` | sama seperti POST (tanpa `previous_version_id`) | Examiner pemilik |
+| DELETE | `/questions/{id}` | — | Examiner pemilik |
+| POST | `/questions/{id}/image` | multipart, field `file` | Examiner pemilik |
+| DELETE | `/questions/{id}/image` | — | Examiner pemilik |
+| GET | `/questions/{id}/log` | — | Examiner (miliknya), Exam Manager |
+| PUT | `/questions/{id}/approve` | — | Exam Manager |
+| PUT | `/questions/{id}/request-revision` | `{ revision_note }` | Exam Manager |
+| PUT | `/questions/{id}/retire` | — | Exam Manager |
+
+- `code` wajib diisi user dan unik di antara soal yang belum `retired`. Versi baru otomatis memakai kode soal lama (lihat `AGENT.md`).
+- `GET /questions` mengembalikan `{ items, total, page, page_size }`. Default `page=1`, `page_size=20`, maksimal 100.
+- Setiap question di response menyertakan `image_url` (contoh `/media/question_images/15/abc.png`, atau `null`).
+- Aturan status, validasi, dan gambar: lihat `AGENT.md`.
+
+### Excel (import / export)
+| Method | Endpoint | Body | Akses |
+|---|---|---|---|
+| GET | `/questions/import-template` | — | Examiner, Exam Manager |
+| POST | `/questions/import` | multipart, field `file` (.xlsx, max 10 MB) | Examiner (→ `draft`), Exam Manager (→ `approved`) |
+| GET | `/questions/export` | query: filter sama seperti `GET /questions` | Examiner (miliknya), Exam Manager (semua) |
+
+- Router Excel didaftarkan **sebelum** router questions di `main.py` (kalau tidak, `/questions/export` dibaca sebagai `/questions/{id}`).
+- Import gagal → 422 dengan `details: [{ row, message }]`, tidak ada yang tersimpan.
+- Aturan lengkap: `AGENT.md` bagian "Import & export Excel".
+
+### Gambar
+- File gambar disajikan lewat `StaticFiles` di `/media/question_images` → folder `storage/question_images/`.
+- **Jangan pernah** mount seluruh folder `storage/` (berisi `lms.db` dan `secret.key`).
+
+### Format Error
+Semua error pakai format ini:
+```json
+{ "error": true, "message": "Description", "code": "VALIDATION_ERROR" }
+```
+
+| Code | HTTP |
+|---|---|
+| `VALIDATION_ERROR` | 422 |
+| `UNAUTHORIZED` | 401 |
+| `FORBIDDEN` | 403 |
+| `NOT_FOUND` | 404 |
+| `CONFLICT` (data duplikat) | 409 |
+| `INVALID_STATUS_TRANSITION` | 409 |
+| `IMAGE_TOO_LARGE` | 413 |
+| `INTERNAL_ERROR` | 500 |
+
+Cara: buat class `AppError(code, message, status)`, lalu daftarkan exception handler untuk `AppError`, `RequestValidationError`, dan `Exception` di `main.py`.
+
+---
+
+## Fase 1 — Checklist
+
+### 1.1 Setup
+- [x] Stack ditentukan
+- [x] Buat folder, `requirements.txt`, `.gitignore` (`storage/`, `tools/*.exe`, `.venv/`, `__pycache__/`)
+- [x] `config.py`, `db.py` (aktifkan `PRAGMA journal_mode=WAL` dan `PRAGMA foreign_keys=ON`)
+- [x] `models.py`: semua tabel di `AGENT.md`
+- [x] `errors.py` + exception handler
+- [x] `cli.py`: `init-db` (buat tabel + `secret.key`) dan `create-manager`
+- [x] Test: `init-db` jalan, `/docs` bisa dibuka
+
+### 1.2 Login & Akun
+- [x] Endpoint auth + `get_current_user()` + `require_role()`
+- [x] Halaman login (redirect ke halaman sesuai role)
+- [x] Endpoint & halaman Accounts
+- [x] Test: login examiner, login manager (password benar/salah), akun nonaktif ditolak, examiner tidak bisa akses `/accounts`
+
+### 1.3 Master Data
+- [x] Endpoint & halaman Master Data
+- [x] Test: tambah, code duplikat ditolak, nonaktifkan
+
+### 1.4 Soal — Examiner
+- [x] Tambah soal (form + endpoint), termasuk generate `code` dan insert `question_log`
+- [x] List soal milik sendiri (filter + pagination + tampilkan `revision_note`)
+- [x] Edit soal
+- [x] Hapus soal (draft saja)
+- [x] Upload & hapus gambar
+- [x] Buat versi baru dari soal `approved`
+- [x] Halaman detail + riwayat log
+- [x] Test: validasi options, examiner tidak bisa lihat soal orang lain, edit `needs_revision` → `draft`, edit `approved` ditolak, gambar > 3 MB ditolak, file bukan gambar ditolak
+
+### 1.5 Soal — Exam Manager
+- [x] Halaman review (list semua soal + filter)
+- [x] Approve, Request Revision, Retire
+- [x] Test: semua transisi status sesuai tabel di `AGENT.md`, approve versi baru → soal lama `retired`, setiap aksi tercatat di `question_log`
+
+### 1.5b Kode soal manual + Import/Export Excel (permintaan user, Des 2026)
+- [x] Kode soal diisi manual & wajib, unik di antara soal non-retired, versi baru pakai kode yang sama
+- [x] Download template Excel (sheet Questions + Instructions + Master Data)
+- [x] Import Excel (all-or-nothing, error per baris; Exam Manager → approved, Examiner → draft)
+- [x] Export Excel dengan filter
+- [x] Test: kode wajib/unik/reuse setelah retired, import valid & invalid, export (hak akses, filter, teks `=` aman)
+
+### 1.6 Deployment
+- [x] CLI `backup` + backup otomatis saat server start (simpan 14 file terakhir di `storage/backups/`)
+- [x] Tampilkan IP LAN server di console saat start
+- [x] Build `.exe` dengan PyInstaller (`build.bat`, entry point `run_server.py`, hasil `dist/lms-server/`)
+- [x] `README.md`: build CSS, build `.exe`, instalasi di PC server, buka port 8000 di Windows Firewall, restore backup
+
+### Ditunda
+- ⏸ Integrasi UI Google Stitch — user yang membuat desainnya; ikuti "Langkah integrasi HTML dari Google Stitch" saat file-nya sudah ada
+
+---
+
+## Fase 2 — Ujian & Student (BELUM dikerjakan)
+
+- Blueprint ujian (dibuat & di-generate oleh **Exam Manager**): 1 aircraft type, beberapa baris **ATA + level + jumlah soal** (contoh: A330 → ATA 20 lvl 1 = 5, ATA 20 lvl 2 = 3, ATA 21 lvl 4 = 5)
+- Validasi stok soal `approved` per kombinasi (gagal + pesan kombinasi mana yang kurang)
+- Generate sesi ujian: pilih soal secara acak per baris blueprint, soal SAMA untuk semua peserta
+- Shuffle 2 layer per peserta: acak urutan kelompok ATA, lalu acak soal di dalam tiap ATA (soal tetap dikelompokkan per ATA). Opsi A/B/C/D **tidak** diacak
+- Login student, timer (jumlah soal × 1.5 menit), auto-submit
+- Hitung skor = FLOOR(benar / total × 100), dashboard hasil
+
+## Fase 3 — LMS Penuh (belum dibahas)
+
+- Materi belajar, progress tracking, kiosk mode browser

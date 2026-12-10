@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+sqlmodel
+python-multipart   # file upload
+itsdangerous       # session cookie
+pillow             # image validation
+openpyxl           # Excel import/export
+pytest
+httpx              # required by TestClient
+pyinstaller

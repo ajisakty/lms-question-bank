@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Question — LMS Question Bank</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<!-- Used by both roles: /question-detail.html?id=5 -->
+<body class="min-h-screen bg-gray-100">
+  <header class="bg-blue-900 text-white">
+    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
+      <span class="mr-4 font-semibold">LMS Question Bank</span>
+      <nav id="nav-links" class="flex gap-1"></nav>
+      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
+      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-4xl space-y-4 px-4 py-6">
+    <p id="message" hidden></p>
+
+    <section class="card space-y-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 id="q-code" class="font-mono text-xl font-semibold text-gray-900"></h1>
+        <span id="q-status"></span>
+        <div id="actions" class="ml-auto flex gap-2"></div>
+      </div>
+      <p id="q-meta" class="text-sm text-gray-500"></p>
+      <p id="q-revision-note" class="alert-error" hidden></p>
+      <p id="q-text" class="whitespace-pre-wrap text-gray-900"></p>
+      <!-- object-contain: the image fits the box without being stretched -->
+      <img id="q-image" class="h-72 w-full rounded border bg-gray-50 object-contain" alt="Question image" hidden>
+      <ul id="q-options" class="space-y-1"></ul>
+    </section>
+
+    <section class="card">
+      <h2 class="mb-3 font-semibold text-gray-800">History</h2>
+      <ol id="log" class="space-y-3 text-sm"></ol>
+    </section>
+  </main>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/question-detail.js"></script>
+</body>
+</html>

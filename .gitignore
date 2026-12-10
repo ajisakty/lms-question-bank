@@ -1,0 +1,18 @@
+# Runtime data
+storage/
+
+# Tools (downloaded binaries)
+tools/*.exe
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# PyInstaller
+build/
+dist/
+
+# Personal notes
+issue.md

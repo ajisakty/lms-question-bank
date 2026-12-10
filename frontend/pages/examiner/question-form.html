@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Question Form — LMS Question Bank</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<!--
+  Modes (from the URL):
+    /examiner/question-form.html          -> new question
+    /examiner/question-form.html?id=5     -> edit question 5
+    /examiner/question-form.html?from=5   -> new version of approved question 5
+-->
+<body class="min-h-screen bg-gray-100">
+  <header class="bg-blue-900 text-white">
+    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
+      <span class="mr-4 font-semibold">LMS Question Bank</span>
+      <nav id="nav-links" class="flex gap-1"></nav>
+      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
+      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-3xl space-y-4 px-4 py-6">
+    <h1 id="page-title" class="text-2xl font-semibold text-gray-900">New Question</h1>
+    <p id="revision-note" class="alert-error" hidden></p>
+
+    <form id="question-form" class="card space-y-4">
+      <div>
+        <label for="code" class="label">Question Code</label>
+        <input id="code" class="input w-72" maxlength="50" required placeholder="e.g. A330-21-1-001">
+        <p id="code-hint" class="mt-1 text-xs text-gray-500">Required and must be unique.</p>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label for="aircraft_type" class="label">Aircraft Type</label>
+          <select id="aircraft_type" class="input" required></select>
+        </div>
+        <div>
+          <label for="ata_chapter" class="label">ATA Chapter</label>
+          <select id="ata_chapter" class="input" required></select>
+        </div>
+        <div>
+          <label for="level" class="label">Level</label>
+          <select id="level" class="input" required></select>
+        </div>
+      </div>
+
+      <div>
+        <label for="question_text" class="label">Question</label>
+        <textarea id="question_text" class="input" rows="4" required></textarea>
+      </div>
+
+      <div>
+        <label for="option_count" class="label">Number of options</label>
+        <select id="option_count" class="input w-32">
+          <option value="3">3</option>
+          <option value="4">4</option>
+        </select>
+      </div>
+
+      <!-- One row per option. The radio button marks the correct answer. -->
+      <div class="space-y-2">
+        <p class="label">Options (select the correct answer)</p>
+        <div class="flex items-center gap-2" data-option="A">
+          <input type="radio" name="correct_answer" value="A" required>
+          <span class="w-5 font-semibold">A</span><input id="option-A" class="input">
+        </div>
+        <div class="flex items-center gap-2" data-option="B">
+          <input type="radio" name="correct_answer" value="B">
+          <span class="w-5 font-semibold">B</span><input id="option-B" class="input">
+        </div>
+        <div class="flex items-center gap-2" data-option="C">
+          <input type="radio" name="correct_answer" value="C">
+          <span class="w-5 font-semibold">C</span><input id="option-C" class="input">
+        </div>
+        <div class="flex items-center gap-2" data-option="D" hidden>
+          <input type="radio" name="correct_answer" value="D">
+          <span class="w-5 font-semibold">D</span><input id="option-D" class="input">
+        </div>
+      </div>
+
+      <div>
+        <label for="image" class="label">Image (optional, JPEG/PNG/WEBP, max 3 MB)</label>
+        <div id="current-image" class="mb-2" hidden>
+          <img id="current-image-preview" class="h-40 w-full rounded border bg-gray-50 object-contain" alt="Current image">
+          <label class="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" id="remove-image"> Remove current image</label>
+        </div>
+        <input id="image" type="file" accept="image/jpeg,image/png,image/webp" class="text-sm">
+      </div>
+
+      <p id="message" hidden></p>
+      <div class="flex gap-2">
+        <button type="submit" class="btn-primary">Save</button>
+        <a id="cancel-link" href="/examiner/questions.html" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </main>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/question-form.js"></script>
+</body>
+</html>

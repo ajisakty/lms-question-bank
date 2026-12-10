@@ -1,0 +1,45 @@
+import sqlite3
+
+from backend.app import config, db
+from backend.app.cli import main as cli_main
+from backend.app.main import lan_addresses
+
+
+def clear_backups():
+    for file in config.BACKUP_DIR.glob("lms_*.db"):
+        file.unlink()
+
+
+def test_backup_is_a_valid_database(manager):
+    clear_backups()
+    backup = db.backup_database()
+    assert backup.exists()
+    conn = sqlite3.connect(backup)
+    try:
+        assert conn.execute("SELECT id_number FROM account").fetchall() == [("M001",)]
+    finally:
+        conn.close()  # "with sqlite3.connect()" does NOT close the file on Windows
+
+
+def test_backup_keeps_only_newest(monkeypatch):
+    clear_backups()
+    for i in range(config.BACKUP_KEEP + 3):  # older backups with fake names
+        (config.BACKUP_DIR / f"lms_20200101_0000{i:02d}.db").write_bytes(b"")
+    db.backup_database()
+    backups = sorted(config.BACKUP_DIR.glob("lms_*.db"))
+    assert len(backups) == config.BACKUP_KEEP
+    assert "lms_20200101_000000.db" not in [b.name for b in backups]  # oldest removed
+
+
+def test_server_start_makes_backup(client):
+    # the "client" fixture starts the app; startup makes a backup
+    assert list(config.BACKUP_DIR.glob("lms_*.db"))
+
+
+def test_cli_backup_command(capsys):
+    cli_main(["backup"])
+    assert "Backup saved" in capsys.readouterr().out
+
+
+def test_lan_addresses_never_loopback():
+    assert all(not ip.startswith("127.") for ip in lan_addresses())
