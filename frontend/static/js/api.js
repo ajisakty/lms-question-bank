@@ -26,6 +26,7 @@ async function api(method, url, body) {
       location.href = "/login.html";
     }
     const error = new Error((data && data.message) || "Request failed");
+    error.code = data && data.code;       // e.g. "EXAM_FINISHED", "DEVICE_LOCKED"
     error.details = data && data.details; // e.g. list of row errors from an Excel import
     throw error;
   }
@@ -73,17 +74,21 @@ async function initPage(requiredRole) {
       })
       .join("");
   }
-  document.getElementById("user-name").textContent = `${user.name} (${user.id_number})`;
-  document.getElementById("logout-btn").addEventListener("click", async () => {
-    await api("POST", "/auth/logout");
-    location.href = "/login.html";
-  });
+  const userName = document.getElementById("user-name");
+  if (userName) userName.textContent = `${user.name} (${user.id_number})`;
+  const logoutButton = document.getElementById("logout-btn"); // the exam page has no logout button
+  if (logoutButton) {
+    logoutButton.addEventListener("click", async () => {
+      await api("POST", "/auth/logout");
+      location.href = "/login.html";
+    });
+  }
   return user;
 }
 
 /** ALWAYS use this when putting user data inside innerHTML. */
 function escapeHtml(value) {
-  return String(value ?? "")
+  return String(value === null || value === undefined ? "" : value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")

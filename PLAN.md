@@ -212,6 +212,8 @@ Semua error pakai format ini:
 | `INVALID_STATUS_TRANSITION` | 409 |
 | `IMAGE_TOO_LARGE` | 413 |
 | `INTERNAL_ERROR` | 500 |
+| `EXAM_FINISHED` (ujian student sudah di-submit) | 409 |
+| `DEVICE_LOCKED` (ujian sedang terbuka di komputer lain) | 409 |
 
 Cara: buat class `AppError(code, message, status)`, lalu daftarkan exception handler untuk `AppError`, `RequestValidationError`, dan `Exception` di `main.py`.
 
@@ -289,13 +291,13 @@ Desain lengkap & aturan: `AGENT.md` bagian "Fase 2 — Ujian". Kerjakan beruruta
 - [x] Test: open butuh generate + peserta, close auto-submit, peserta terkunci setelah open
 
 ### 2.3 Pengerjaan Ujian (Student)
-- [ ] Daftar ujian milik student, halaman persiapan (template catatan + tombol Start)
-- [ ] Start: shuffle 2 layer → `delivered_question`, `deadline_at`, `device_token`
-- [ ] Ambil soal (tanpa kunci jawaban!), simpan jawaban, review (nomor kosong), submit
-- [ ] Auto-submit saat waktu habis (browser + cek server), tolak jawaban setelah deadline
-- [ ] Kunci 1 perangkat + tombol "Allow re-login" untuk Exam Manager
-- [ ] Halaman student: daftar ujian, persiapan, ujian (navigasi nomor + timer), review, selesai
-- [ ] Test: shuffle per ATA, kunci jawaban tidak bocor, timeout, device lock, re-login
+- [x] Daftar ujian milik student, halaman persiapan (template catatan + tombol Start)
+- [x] Start: shuffle 2 layer → `delivered_question`, `deadline_at`, `device_token`
+- [x] Ambil soal (tanpa kunci jawaban!), simpan jawaban, review (nomor kosong), submit
+- [x] Auto-submit saat waktu habis (browser + cek server), tolak jawaban setelah deadline
+- [x] Kunci 1 perangkat + tombol "Allow re-login" untuk Exam Manager
+- [x] Halaman student: daftar ujian, persiapan, ujian (navigasi nomor + timer), review, selesai
+- [x] Test: shuffle per ATA, kunci jawaban tidak bocor, timeout, device lock, re-login
 
 ### 2.4 Hasil
 - [ ] Hitung `result` saat submit (skor FLOOR, PASS jika benar ≥ 75% soal)

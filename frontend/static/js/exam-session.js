@@ -55,7 +55,11 @@ async function loadParticipants() {
           ${p.submit_type && p.submit_type !== "manual" ? `<span class="text-xs text-gray-500">(${p.submit_type.replace("_", " ")})</span>` : ""}</td>
       <td class="whitespace-nowrap">${formatDate(p.started_at)}</td>
       <td class="whitespace-nowrap">${formatDate(p.submitted_at)}</td>
-      <td class="text-right">${isDraft ? `<button class="btn-danger btn-sm" data-remove="${p.id}">Remove</button>` : ""}</td>
+      <td class="text-right">
+        ${isDraft ? `<button class="btn-danger btn-sm" data-remove="${p.id}">Remove</button>` : ""}
+        ${p.status === "in_progress" && p.device_locked
+          ? `<button class="btn-secondary btn-sm" data-relogin="${p.id}" title="Let the student continue on another computer">Allow re-login</button>` : ""}
+      </td>
     </tr>`).join("") || `<tr><td colspan="6" class="py-6 text-center text-gray-500">No participants yet</td></tr>`;
   renderStudentList();
 }
@@ -157,10 +161,16 @@ document.getElementById("add-participants-btn").addEventListener("click", async 
 });
 
 document.getElementById("participant-rows").addEventListener("click", async (event) => {
-  const id = event.target.dataset.remove;
-  if (!id) return;
+  const { remove, relogin } = event.target.dataset;
+  if (!remove && !relogin) return;
   try {
-    await api("DELETE", `/exam-sessions/${sessionId}/participants/${id}`);
+    if (remove) {
+      await api("DELETE", `/exam-sessions/${sessionId}/participants/${remove}`);
+    } else {
+      if (!confirm("Allow this student to continue on another computer? The timer keeps running.")) return;
+      await api("POST", `/exam-sessions/${sessionId}/participants/${relogin}/allow-relogin`);
+      showMessage(participantMessage, "Re-login allowed. The student can now continue on another computer.", "success");
+    }
     load();
   } catch (error) {
     showMessage(participantMessage, error.message);
@@ -193,4 +203,6 @@ initPage("exam_manager").then(async (user) => {
   if (!user) return;
   allStudents = await api("GET", "/accounts?role=student&active_only=true");
   load();
+  // While the session is open, refresh the participant list every 15 s
+  setInterval(() => { if (currentSession && currentSession.status === "open") loadParticipants(); }, 15000);
 });

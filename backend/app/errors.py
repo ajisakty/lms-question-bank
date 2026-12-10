@@ -25,6 +25,11 @@ class AppError(Exception):
         self.details = details
 
 
+# Error codes used with AppError (see PLAN.md "Format Error"):
+# VALIDATION_ERROR 422, UNAUTHORIZED 401, FORBIDDEN 403, NOT_FOUND 404, CONFLICT 409,
+# INVALID_STATUS_TRANSITION 409, IMAGE_TOO_LARGE 413, INTERNAL_ERROR 500,
+# EXAM_FINISHED 409 (student's exam already submitted), DEVICE_LOCKED 409 (exam open on another browser)
+
 # Default code for plain HTTP errors (e.g. unknown URL -> 404)
 HTTP_STATUS_TO_CODE = {
     401: "UNAUTHORIZED",

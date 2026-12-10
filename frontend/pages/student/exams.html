@@ -15,12 +15,14 @@
       <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
     </div>
   </header>
-  <main class="mx-auto max-w-6xl px-4 py-6">
-    <h1 class="mb-4 text-2xl font-semibold text-gray-900">My Exams</h1>
-    <!-- TODO step 2.3: exam list -->
-    <div class="card text-gray-500">Exams will be available in step 2.3.</div>
+
+  <main class="mx-auto max-w-4xl space-y-4 px-4 py-6">
+    <h1 class="text-2xl font-semibold text-gray-900">My Exams</h1>
+    <p id="message" hidden></p>
+    <div id="exam-list" class="space-y-3"></div>
   </main>
+
   <script src="/static/js/api.js"></script>
-  <script>initPage("student");</script>
+  <script src="/static/js/student-exams.js"></script>
 </body>
 </html>

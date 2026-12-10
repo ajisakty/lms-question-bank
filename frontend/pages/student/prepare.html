@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exam Preparation — LMS Question Bank</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<!-- /student/prepare.html?session=5 : instructions + Start button -->
+<body class="min-h-screen bg-gray-100">
+  <header class="bg-blue-900 text-white">
+    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
+      <span class="mr-4 font-semibold">LMS Question Bank</span>
+      <nav id="nav-links" class="flex gap-1"></nav>
+      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
+      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-3xl px-4 py-6">
+    <section class="card space-y-6">
+      <!-- First 3 lines (title block) are centered, the rest is normal text -->
+      <div id="title-block" class="space-y-1 text-center font-semibold text-gray-900"></div>
+      <div id="body-block" class="space-y-4 text-sm leading-relaxed text-gray-800"></div>
+
+      <p id="message" hidden></p>
+      <div class="text-center">
+        <button id="start-btn" class="btn-primary px-10 py-3 text-base" disabled>Start</button>
+        <p id="wait-text" class="mt-2 text-sm text-gray-500"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/student-prepare.js"></script>
+</body>
+</html>

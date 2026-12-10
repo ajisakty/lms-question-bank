@@ -384,9 +384,23 @@ def preview_instructions(session_id: int, session: Session = Depends(get_session
 
 # ======================= Participants =======================
 
+def finish_expired_participants(session: Session, exam: ExamSession) -> None:
+    """Submit (timeout) everyone whose time is up but whose browser never sent the submit."""
+    working = session.exec(select(ParticipantSession).where(
+        ParticipantSession.session_id == exam.id,
+        ParticipantSession.status == ParticipantStatus.in_progress,
+        ParticipantSession.deadline_at <= utcnow(),
+    )).all()
+    for participant in working:
+        finish_participant(session, exam, participant, SubmitType.timeout)
+    if working:
+        session.commit()
+
+
 @router.get("/{session_id}/participants", response_model=list[ParticipantOut])
 def list_participants(session_id: int, session: Session = Depends(get_session)):
     exam = get_exam_session(session, session_id)
+    finish_expired_participants(session, exam)
     participants = session.exec(
         select(ParticipantSession)
         .join(Account, Account.id == ParticipantSession.account_id)
@@ -422,6 +436,20 @@ def remove_participant(session_id: int, participant_id: int, session: Session = 
     session.delete(get_participant(session, exam, participant_id))
     session.commit()
     return Response(status_code=204)
+
+
+@router.post("/{session_id}/participants/{participant_id}/allow-relogin", response_model=ParticipantOut)
+def allow_relogin(session_id: int, participant_id: int, session: Session = Depends(get_session)):
+    """Unlock the exam so the student can continue on another computer. The timer keeps running."""
+    exam = get_exam_session(session, session_id)
+    participant = get_participant(session, exam, participant_id)
+    if participant.status != ParticipantStatus.in_progress:
+        raise AppError("INVALID_STATUS_TRANSITION", "Only a student who is taking the exam can be unlocked", 409)
+    participant.device_token = None
+    session.add(participant)
+    session.commit()
+    session.refresh(participant)
+    return participant_out(session, participant)
 
 
 # ======================= Open / close =======================
