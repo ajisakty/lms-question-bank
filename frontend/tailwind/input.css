@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* The HTML "hidden" attribute must always win, also over classes like .btn (inline-flex) or flex.
+   The JS files show/hide elements with element.hidden = true/false. */
+[hidden] {
+  display: none !important;
+}
+
 /* Reusable classes. Use these in HTML instead of repeating long class lists. */
 @layer components {
   .btn {

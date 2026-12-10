@@ -84,8 +84,8 @@ async function saveAnswer(letter) {
   try {
     await api("PUT", `/student/exams/${sessionId}/answers/${q.question_id}`, { selected_answer: letter });
     q.selected_answer = letter;
-    status.textContent = "Saved";
-    showQuestion(current);
+    showQuestion(current);         // re-draw (highlight + number grid); this clears the status text,
+    status.textContent = "Saved";  // so "Saved" must be set AFTER it
   } catch (error) {
     status.textContent = "";
     handleError(error);
