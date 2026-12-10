@@ -41,6 +41,33 @@
       </form>
     </section>
 
+    <!-- Participants + open / close -->
+    <section class="card space-y-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="font-semibold text-gray-800">Participants <span id="p-count" class="text-gray-500"></span></h2>
+        <div class="ml-auto flex gap-2">
+          <button id="open-btn" class="btn-primary">Open Session</button>
+          <button id="close-btn" class="btn-danger">Close Session</button>
+        </div>
+      </div>
+      <p id="participant-message" hidden></p>
+
+      <!-- Only while the session is a draft -->
+      <div id="add-participants" class="space-y-2">
+        <input id="student-search" class="input w-72" placeholder="Search students to add">
+        <div id="student-list" class="max-h-60 space-y-1 overflow-y-auto rounded border border-gray-200 p-2 text-sm"></div>
+        <div class="flex gap-2">
+          <button id="select-all-btn" type="button" class="btn-secondary btn-sm">Select all shown</button>
+          <button id="add-participants-btn" type="button" class="btn-primary btn-sm">Add selected students</button>
+        </div>
+      </div>
+
+      <table class="table">
+        <thead><tr><th>ID Number</th><th>Name</th><th>Status</th><th>Started</th><th>Submitted</th><th></th></tr></thead>
+        <tbody id="participant-rows"></tbody>
+      </table>
+    </section>
+
     <!-- Preparation page preview -->
     <section class="card">
       <h2 class="mb-3 font-semibold text-gray-800">Preparation Page (what students see before Start)</h2>

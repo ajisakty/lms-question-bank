@@ -283,10 +283,10 @@ Desain lengkap & aturan: `AGENT.md` bagian "Fase 2 — Ujian". Kerjakan beruruta
 - [x] Test: generate sukses, stok kurang → error per kombinasi, retired tidak terpilih, tidak bisa generate setelah open
 
 ### 2.2 Student & Peserta
-- [ ] Akun student: tambah manual + import Excel (`id_number`, `name`)
-- [ ] Daftarkan / hapus peserta sesi (hanya saat `draft`)
-- [ ] Open / Close sesi (Close → auto-submit peserta `in_progress`)
-- [ ] Test: open butuh generate + peserta, close auto-submit, peserta terkunci setelah open
+- [x] Akun student: tambah manual + import Excel (`id_number`, `name`)
+- [x] Daftarkan / hapus peserta sesi (hanya saat `draft`)
+- [x] Open / Close sesi (Close → auto-submit peserta `in_progress`)
+- [x] Test: open butuh generate + peserta, close auto-submit, peserta terkunci setelah open
 
 ### 2.3 Pengerjaan Ujian (Student)
 - [ ] Daftar ujian milik student, halaman persiapan (template catatan + tombol Start)

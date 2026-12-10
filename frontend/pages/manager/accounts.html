@@ -22,7 +22,7 @@
 
     <!-- Add examiner -->
     <section class="card">
-      <h2 class="mb-4 font-semibold text-gray-800">Add Examiner</h2>
+      <h2 class="mb-4 font-semibold text-gray-800">Add Account</h2>
       <form id="add-form" class="flex flex-wrap items-end gap-3">
         <div class="w-48">
           <label for="new-id-number" class="label">ID Number</label>
@@ -32,9 +32,28 @@
           <label for="new-name" class="label">Name</label>
           <input id="new-name" class="input" required>
         </div>
+        <div class="w-40">
+          <label for="new-role" class="label">Role</label>
+          <select id="new-role" class="input">
+            <option value="examiner">Examiner</option>
+            <option value="student">Student</option>
+          </select>
+        </div>
         <button type="submit" class="btn-primary">Add</button>
       </form>
       <p id="add-message" class="mt-3" hidden></p>
+    </section>
+
+    <!-- Import students from Excel -->
+    <section class="card space-y-3">
+      <h2 class="font-semibold text-gray-800">Import Students (Excel)</h2>
+      <div class="flex flex-wrap items-center gap-3">
+        <a href="/api/accounts/student-import-template" class="btn-secondary">Download Template</a>
+        <input id="import-file" type="file" accept=".xlsx" class="text-sm">
+        <button id="import-btn" class="btn-primary">Import</button>
+      </div>
+      <p class="text-xs text-gray-500">Columns: id_number, name. If any row is wrong, nothing is imported.</p>
+      <div id="import-message" hidden></div>
     </section>
 
     <!-- List -->
@@ -43,6 +62,7 @@
         <input id="search" class="input w-72" placeholder="Search ID number or name">
         <select id="role-filter" class="input w-48">
           <option value="examiner">Examiners</option>
+          <option value="student">Students</option>
           <option value="exam_manager">Exam Managers</option>
           <option value="">All roles</option>
         </select>

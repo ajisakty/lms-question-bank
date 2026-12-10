@@ -27,7 +27,7 @@ function renderRow(account) {
     : `<span class="badge bg-gray-200 text-gray-700">Inactive</span>`;
 
   // Exam Manager accounts are managed via the setup tool, not here.
-  const actions = account.role !== "examiner" ? "" : `
+  const actions = account.role === "exam_manager" ? "" : `
     <button class="btn-secondary btn-sm" data-action="rename" data-id="${account.id}" data-name="${escapeHtml(account.name)}">Edit name</button>
     <button class="${account.is_active ? "btn-danger" : "btn-primary"} btn-sm" data-action="toggle" data-id="${account.id}" data-active="${account.is_active}">
       ${account.is_active ? "Deactivate" : "Activate"}
@@ -49,8 +49,9 @@ addForm.addEventListener("submit", async (event) => {
     const account = await api("POST", "/accounts", {
       id_number: document.getElementById("new-id-number").value,
       name: document.getElementById("new-name").value,
+      role: document.getElementById("new-role").value,
     });
-    showMessage(addMessage, `Examiner ${account.name} (${account.id_number}) added.`, "success");
+    showMessage(addMessage, `${ROLE_LABELS[account.role]} ${account.name} (${account.id_number}) added.`, "success");
     addForm.reset();
     loadAccounts();
   } catch (error) {
@@ -78,6 +79,23 @@ rows.addEventListener("click", async (event) => {
     loadAccounts();
   } catch (error) {
     showMessage(listMessage, error.message);
+  }
+});
+
+// ---------- Import students ----------
+document.getElementById("import-btn").addEventListener("click", async () => {
+  const importMessage = document.getElementById("import-message");
+  const file = document.getElementById("import-file").files[0];
+  if (!file) return showMessage(importMessage, "Choose an .xlsx file first");
+  const data = new FormData();
+  data.append("file", file);
+  try {
+    const result = await api("POST", "/accounts/import-students", data);
+    showMessage(importMessage, `${result.imported} student(s) imported.`, "success");
+    document.getElementById("import-file").value = "";
+    loadAccounts();
+  } catch (error) {
+    showErrorWithDetails(importMessage, error);
   }
 });
 

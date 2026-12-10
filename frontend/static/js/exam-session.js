@@ -1,6 +1,10 @@
 const sessionId = getParam("id");
 const message = document.getElementById("message");
 const editForm = document.getElementById("edit-form");
+const participantMessage = document.getElementById("participant-message");
+let currentSession = null;
+let allStudents = [];      // active student accounts
+let registeredIds = new Set();
 
 const SESSION_STATUS_STYLES = {
   draft: "bg-yellow-100 text-yellow-800",
@@ -26,6 +30,45 @@ function renderSession(s) {
   document.getElementById("generate-btn").hidden = !isDraft;
   document.getElementById("generate-btn").textContent = s.question_count ? "Generate Again" : "Generate Questions";
   document.getElementById("delete-btn").hidden = !isDraft;
+  document.getElementById("open-btn").hidden = !isDraft;
+  document.getElementById("close-btn").hidden = s.status !== "open";
+  document.getElementById("add-participants").hidden = !isDraft;
+}
+
+// ---------- Participants ----------
+const PARTICIPANT_STATUS_STYLES = {
+  registered: "bg-gray-100 text-gray-700",
+  in_progress: "bg-blue-100 text-blue-800",
+  submitted: "bg-green-100 text-green-800",
+};
+
+async function loadParticipants() {
+  const participants = await api("GET", `/exam-sessions/${sessionId}/participants`);
+  registeredIds = new Set(participants.map((p) => p.account_id));
+  document.getElementById("p-count").textContent = `(${participants.length})`;
+  const isDraft = currentSession.status === "draft";
+  document.getElementById("participant-rows").innerHTML = participants.map((p) => `
+    <tr>
+      <td class="font-mono">${escapeHtml(p.id_number)}</td>
+      <td>${escapeHtml(p.name)}</td>
+      <td><span class="badge ${PARTICIPANT_STATUS_STYLES[p.status]}">${p.status.replace("_", " ")}</span>
+          ${p.submit_type && p.submit_type !== "manual" ? `<span class="text-xs text-gray-500">(${p.submit_type.replace("_", " ")})</span>` : ""}</td>
+      <td class="whitespace-nowrap">${formatDate(p.started_at)}</td>
+      <td class="whitespace-nowrap">${formatDate(p.submitted_at)}</td>
+      <td class="text-right">${isDraft ? `<button class="btn-danger btn-sm" data-remove="${p.id}">Remove</button>` : ""}</td>
+    </tr>`).join("") || `<tr><td colspan="6" class="py-6 text-center text-gray-500">No participants yet</td></tr>`;
+  renderStudentList();
+}
+
+/** Checkbox list of active students that are not registered yet. */
+function renderStudentList() {
+  const search = document.getElementById("student-search").value.trim().toLowerCase();
+  const shown = allStudents.filter((s) => !registeredIds.has(s.id) &&
+    (!search || s.id_number.toLowerCase().includes(search) || s.name.toLowerCase().includes(search)));
+  document.getElementById("student-list").innerHTML = shown.map((s) => `
+    <label class="flex items-center gap-2"><input type="checkbox" value="${s.id}">
+      <span class="font-mono">${escapeHtml(s.id_number)}</span> ${escapeHtml(s.name)}</label>`).join("") ||
+    `<p class="text-gray-500">No students to add. Create student accounts in Accounts.</p>`;
 }
 
 async function loadQuestionsAndInstructions(questionCount) {
@@ -53,7 +96,9 @@ async function loadQuestionsAndInstructions(questionCount) {
 async function load() {
   try {
     const s = await api("GET", `/exam-sessions/${sessionId}`);
+    currentSession = s;
     renderSession(s);
+    await loadParticipants();
     await loadQuestionsAndInstructions(s.question_count);
   } catch (error) {
     showMessage(message, error.message);
@@ -94,4 +139,58 @@ document.getElementById("delete-btn").addEventListener("click", async () => {
   }
 });
 
-initPage("exam_manager").then((user) => user && load());
+document.getElementById("student-search").addEventListener("input", renderStudentList);
+document.getElementById("select-all-btn").addEventListener("click", () => {
+  document.querySelectorAll("#student-list input[type=checkbox]").forEach((box) => { box.checked = true; });
+});
+
+document.getElementById("add-participants-btn").addEventListener("click", async () => {
+  const ids = [...document.querySelectorAll("#student-list input:checked")].map((box) => Number(box.value));
+  if (!ids.length) return showMessage(participantMessage, "Select at least one student");
+  try {
+    await api("POST", `/exam-sessions/${sessionId}/participants`, { account_ids: ids });
+    showMessage(participantMessage, `${ids.length} student(s) added.`, "success");
+    load();
+  } catch (error) {
+    showMessage(participantMessage, error.message);
+  }
+});
+
+document.getElementById("participant-rows").addEventListener("click", async (event) => {
+  const id = event.target.dataset.remove;
+  if (!id) return;
+  try {
+    await api("DELETE", `/exam-sessions/${sessionId}/participants/${id}`);
+    load();
+  } catch (error) {
+    showMessage(participantMessage, error.message);
+  }
+});
+
+document.getElementById("open-btn").addEventListener("click", async () => {
+  if (!confirm("Open this session? Students can then start the exam. Questions and participants can no longer be changed.")) return;
+  try {
+    await api("POST", `/exam-sessions/${sessionId}/open`);
+    showMessage(message, "Session opened.", "success");
+    load();
+  } catch (error) {
+    showMessage(message, error.message);
+  }
+});
+
+document.getElementById("close-btn").addEventListener("click", async () => {
+  if (!confirm("Close this session? Students who are still working will be submitted automatically.")) return;
+  try {
+    await api("POST", `/exam-sessions/${sessionId}/close`);
+    showMessage(message, "Session closed.", "success");
+    load();
+  } catch (error) {
+    showMessage(message, error.message);
+  }
+});
+
+initPage("exam_manager").then(async (user) => {
+  if (!user) return;
+  allStudents = await api("GET", "/accounts?role=student&active_only=true");
+  load();
+});

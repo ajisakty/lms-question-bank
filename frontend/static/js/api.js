@@ -36,6 +36,7 @@ async function api(method, url, body) {
 function homePageFor(role) {
   if (role === "exam_manager") return "/manager/review.html";
   if (role === "examiner") return "/examiner/questions.html";
+  if (role === "student") return "/student/exams.html";
   return "/login.html";
 }
 
@@ -49,6 +50,7 @@ const NAV_LINKS = {
     ["Master Data", "/manager/master-data.html"],
   ],
   examiner: [["My Questions", "/examiner/questions.html"]],
+  student: [["My Exams", "/student/exams.html"]],
 };
 
 /**

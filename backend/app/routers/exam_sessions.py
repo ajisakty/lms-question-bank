@@ -1,7 +1,9 @@
-"""Exam sessions (Exam Manager only): create, generate questions, instructions preview.
+"""Exam sessions (Exam Manager only): create, generate questions, participants, open / close.
 
-Status flow: draft -> open -> closed (open/close and participants are added in step 2.2).
-In "draft" the session can be edited, generated again and deleted.
+Status flow: draft -> open -> closed.
+- draft: edit, generate (again), add/remove participants, delete
+- open: students can start; questions and participants are locked
+- closed: students still working are submitted automatically
 """
 
 import random
@@ -16,14 +18,18 @@ from ..db import get_session
 from ..errors import AppError
 from ..models import (
     Account,
+    Answer,
     ExamBlueprint,
     ExamSession,
     ParticipantSession,
+    ParticipantStatus,
     Question,
     QuestionStatus,
+    Result,
     Role,
     SessionQuestion,
     SessionStatus,
+    SubmitType,
     utcnow,
 )
 from .blueprints import get_details
@@ -74,6 +80,28 @@ class SessionQuestionOut(SQLModel):
 
 class InstructionsOut(SQLModel):
     text: str
+
+
+class ParticipantAdd(SQLModel):
+    account_ids: list[int]
+
+
+class ParticipantOut(SQLModel):
+    id: int
+    account_id: int
+    id_number: str
+    name: str
+    status: ParticipantStatus
+    started_at: datetime | None
+    deadline_at: datetime | None
+    submitted_at: datetime | None
+    submit_type: SubmitType | None
+    device_locked: bool  # True = the exam is open on one browser
+    score: int | None = None
+    passed: bool | None = None
+    correct_count: int | None = None
+    wrong_count: int | None = None
+    duration_seconds: int | None = None
 
 
 # ======================= Helpers (also used by the student pages) =======================
@@ -152,6 +180,71 @@ def render_instructions(session: Session, exam: ExamSession) -> str:
         letters="A, B, C, D" if max_options == 4 else "A, B, C",
         marks_per_question=format_marks(exam.question_count),
     )
+
+
+def calculate_score(correct_count: int, total: int) -> tuple[int, bool]:
+    """score = FLOOR(correct / total x 100); PASS when correct >= 75% of all questions."""
+    score = correct_count * 100 // total
+    passed = correct_count * 100 >= config.PASS_PERCENT * total
+    return score, passed
+
+
+def finish_participant(session: Session, exam: ExamSession, participant: ParticipantSession, submit_type: SubmitType) -> None:
+    """Submit an exam and save the result. Does NOT commit.
+
+    If the deadline has already passed, it counts as a timeout and the submit time is the deadline.
+    """
+    now = utcnow()
+    if participant.deadline_at and now >= participant.deadline_at:
+        submit_type = SubmitType.timeout
+        now = participant.deadline_at
+
+    correct = session.exec(
+        select(func.count()).select_from(Answer).where(
+            Answer.participant_session_id == participant.id, Answer.is_correct == True  # noqa: E712
+        )
+    ).one()
+    score, passed = calculate_score(correct, exam.question_count)
+
+    participant.status = ParticipantStatus.submitted
+    participant.submitted_at = now
+    participant.submit_type = submit_type
+    participant.device_token = None
+    session.add(participant)
+    session.add(Result(
+        participant_session_id=participant.id,
+        total_questions=exam.question_count,
+        correct_count=correct,
+        wrong_count=exam.question_count - correct,
+        score=score,
+        passed=passed,
+        duration_seconds=int((now - participant.started_at).total_seconds()),
+    ))
+
+
+def participant_out(session: Session, participant: ParticipantSession) -> ParticipantOut:
+    account = session.get(Account, participant.account_id)
+    result = session.exec(select(Result).where(Result.participant_session_id == participant.id)).first()
+    extra = {}
+    if result:
+        extra = {
+            "score": result.score, "passed": result.passed, "correct_count": result.correct_count,
+            "wrong_count": result.wrong_count, "duration_seconds": result.duration_seconds,
+        }
+    return ParticipantOut(
+        **participant.model_dump(exclude={"device_token"}),
+        id_number=account.id_number,
+        name=account.name,
+        device_locked=participant.device_token is not None,
+        **extra,
+    )
+
+
+def get_participant(session: Session, exam: ExamSession, participant_id: int) -> ParticipantSession:
+    participant = session.get(ParticipantSession, participant_id)
+    if participant is None or participant.session_id != exam.id:
+        raise AppError("NOT_FOUND", "Participant not found", 404)
+    return participant
 
 
 # ======================= Endpoints =======================
@@ -287,3 +380,89 @@ def list_session_questions(session_id: int, session: Session = Depends(get_sessi
 @router.get("/{session_id}/instructions", response_model=InstructionsOut)
 def preview_instructions(session_id: int, session: Session = Depends(get_session)):
     return InstructionsOut(text=render_instructions(session, get_exam_session(session, session_id)))
+
+
+# ======================= Participants =======================
+
+@router.get("/{session_id}/participants", response_model=list[ParticipantOut])
+def list_participants(session_id: int, session: Session = Depends(get_session)):
+    exam = get_exam_session(session, session_id)
+    participants = session.exec(
+        select(ParticipantSession)
+        .join(Account, Account.id == ParticipantSession.account_id)
+        .where(ParticipantSession.session_id == exam.id)
+        .order_by(Account.name)
+    ).all()
+    return [participant_out(session, p) for p in participants]
+
+
+@router.post("/{session_id}/participants", response_model=list[ParticipantOut])
+def add_participants(session_id: int, data: ParticipantAdd, session: Session = Depends(get_session)):
+    """Register students. Students already registered are skipped."""
+    exam = get_exam_session(session, session_id)
+    require_draft(exam, "add participants")
+    registered = set(session.exec(
+        select(ParticipantSession.account_id).where(ParticipantSession.session_id == exam.id)
+    ).all())
+
+    for account_id in dict.fromkeys(data.account_ids):  # remove duplicates, keep order
+        account = session.get(Account, account_id)
+        if account is None or account.role != Role.student or not account.is_active:
+            raise AppError("VALIDATION_ERROR", f"Account {account_id} is not an active student", 422)
+        if account_id not in registered:
+            session.add(ParticipantSession(session_id=exam.id, account_id=account_id))
+    session.commit()
+    return list_participants(session_id, session)
+
+
+@router.delete("/{session_id}/participants/{participant_id}", status_code=204)
+def remove_participant(session_id: int, participant_id: int, session: Session = Depends(get_session)):
+    exam = get_exam_session(session, session_id)
+    require_draft(exam, "remove participants")
+    session.delete(get_participant(session, exam, participant_id))
+    session.commit()
+    return Response(status_code=204)
+
+
+# ======================= Open / close =======================
+
+@router.post("/{session_id}/open", response_model=SessionOut)
+def open_session(session_id: int, session: Session = Depends(get_session)):
+    exam = get_exam_session(session, session_id)
+    require_draft(exam, "open")
+    if exam.question_count == 0:
+        raise AppError("VALIDATION_ERROR", "Generate the questions before opening the session", 422)
+    has_participants = session.exec(
+        select(ParticipantSession).where(ParticipantSession.session_id == exam.id)
+    ).first()
+    if not has_participants:
+        raise AppError("VALIDATION_ERROR", "Add at least one participant before opening the session", 422)
+
+    exam.status = SessionStatus.open
+    exam.opened_at = utcnow()
+    session.add(exam)
+    session.commit()
+    session.refresh(exam)
+    return to_out(session, exam)
+
+
+@router.post("/{session_id}/close", response_model=SessionOut)
+def close_session(session_id: int, session: Session = Depends(get_session)):
+    """Close the session. Students still working are submitted automatically."""
+    exam = get_exam_session(session, session_id)
+    if exam.status != SessionStatus.open:
+        raise AppError("INVALID_STATUS_TRANSITION", f"Cannot close: the session is {exam.status.value}", 409)
+
+    working = session.exec(select(ParticipantSession).where(
+        ParticipantSession.session_id == exam.id,
+        ParticipantSession.status == ParticipantStatus.in_progress,
+    )).all()
+    for participant in working:
+        finish_participant(session, exam, participant, SubmitType.session_closed)
+
+    exam.status = SessionStatus.closed
+    exam.closed_at = utcnow()
+    session.add(exam)
+    session.commit()
+    session.refresh(exam)
+    return to_out(session, exam)
