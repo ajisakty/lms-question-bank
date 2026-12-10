@@ -43,6 +43,8 @@ function homePageFor(role) {
 const NAV_LINKS = {
   exam_manager: [
     ["Review", "/manager/review.html"],
+    ["Blueprints", "/manager/blueprints.html"],
+    ["Exam Sessions", "/manager/exam-sessions.html"],
     ["Accounts", "/manager/accounts.html"],
     ["Master Data", "/manager/master-data.html"],
   ],
@@ -121,4 +123,21 @@ async function fillMasterSelect(select, masterType, firstOption, activeOnly = tr
   select.innerHTML =
     (firstOption ? `<option value="">${escapeHtml(firstOption)}</option>` : "") +
     items.map((i) => `<option value="${escapeHtml(i.code)}">${escapeHtml(i.code)} — ${escapeHtml(i.name)}</option>`).join("");
+}
+
+/** Show an error message plus an optional list of details (e.g. rows from an import or generate). */
+function showErrorWithDetails(element, error) {
+  showMessage(element, error.message);
+  if (error.details && error.details.length) {
+    element.insertAdjacentHTML("beforeend",
+      `<ul class="mt-2 list-disc pl-5">${error.details
+        .map((d) => `<li>${d.row ? `Row ${d.row}: ` : ""}${escapeHtml(d.message)}</li>`).join("")}</ul>`);
+  }
+}
+
+/** 2790 -> "46 min 30 s" */
+function formatSeconds(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return `${minutes} min${rest ? ` ${rest} s` : ""}`;
 }

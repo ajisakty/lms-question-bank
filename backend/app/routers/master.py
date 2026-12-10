@@ -115,3 +115,12 @@ def update_master(
     session.commit()
     session.refresh(item)
     return item
+
+
+def require_active_master(session: Session, table, code: str, label: str) -> str:
+    """Return the code if it exists and is active, otherwise raise VALIDATION_ERROR."""
+    code = (code or "").strip()
+    item = session.exec(select(table).where(table.code == code)).first()
+    if item is None or not item.is_active:
+        raise AppError("VALIDATION_ERROR", f"{label} '{code}' is not available", 422)
+    return code

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exam Session — LMS Question Bank</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<!-- /manager/exam-session.html?id=5 -->
+<body class="min-h-screen bg-gray-100">
+  <header class="bg-blue-900 text-white">
+    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
+      <span class="mr-4 font-semibold">LMS Question Bank</span>
+      <nav id="nav-links" class="flex gap-1"></nav>
+      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
+      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <a href="/manager/exam-sessions.html" class="text-sm text-blue-700 underline">&larr; All exam sessions</a>
+    <p id="message" hidden></p>
+
+    <!-- Session data -->
+    <section class="card space-y-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 id="s-title" class="text-xl font-semibold text-gray-900"></h1>
+        <span id="s-status"></span>
+        <div class="ml-auto flex gap-2">
+          <button id="generate-btn" class="btn-primary">Generate Questions</button>
+          <button id="delete-btn" class="btn-danger">Delete</button>
+        </div>
+      </div>
+      <p id="s-meta" class="text-sm text-gray-500"></p>
+
+      <form id="edit-form" class="flex flex-wrap items-end gap-3">
+        <div class="w-80"><label for="title" class="label">Title</label><input id="title" class="input" required></div>
+        <div class="w-32"><label for="exam_number" class="label">Examination No.</label><input id="exam_number" class="input" required></div>
+        <div class="w-56"><label for="course_code" class="label">Course Code</label><input id="course_code" class="input" required></div>
+        <button type="submit" class="btn-secondary">Save</button>
+      </form>
+    </section>
+
+    <!-- Preparation page preview -->
+    <section class="card">
+      <h2 class="mb-3 font-semibold text-gray-800">Preparation Page (what students see before Start)</h2>
+      <pre id="instructions" class="whitespace-pre-wrap font-sans text-sm text-gray-800"></pre>
+    </section>
+
+    <!-- Generated questions -->
+    <section class="card">
+      <h2 class="mb-3 font-semibold text-gray-800">Questions <span id="q-count" class="text-gray-500"></span></h2>
+      <table class="table">
+        <thead><tr><th>Code</th><th>ATA</th><th>Level</th><th>Options</th><th>Question</th></tr></thead>
+        <tbody id="question-rows"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/exam-session.js"></script>
+</body>
+</html>

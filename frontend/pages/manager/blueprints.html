@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blueprints — LMS Question Bank</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="min-h-screen bg-gray-100">
+  <header class="bg-blue-900 text-white">
+    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
+      <span class="mr-4 font-semibold">LMS Question Bank</span>
+      <nav id="nav-links" class="flex gap-1"></nav>
+      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
+      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <h1 class="text-2xl font-semibold text-gray-900">Exam Blueprints</h1>
+
+    <!-- Create / edit form -->
+    <form id="blueprint-form" class="card space-y-4">
+      <h2 id="form-title" class="font-semibold text-gray-800">New Blueprint</h2>
+      <div class="flex flex-wrap gap-3">
+        <div class="w-72">
+          <label for="name" class="label">Name</label>
+          <input id="name" class="input" required placeholder="e.g. A330 Category A+C">
+        </div>
+        <div class="w-56">
+          <label for="aircraft_type" class="label">Aircraft Type</label>
+          <select id="aircraft_type" class="input" required></select>
+        </div>
+        <label class="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" id="is_active" checked> Active</label>
+      </div>
+
+      <div>
+        <p class="label">Questions per ATA chapter and level</p>
+        <table class="table">
+          <thead><tr><th>ATA Chapter</th><th>Level</th><th>Number of questions</th><th></th></tr></thead>
+          <tbody id="detail-rows"></tbody>
+        </table>
+        <button type="button" id="add-row" class="btn-secondary btn-sm mt-2">+ Add row</button>
+      </div>
+
+      <p id="form-message" hidden></p>
+      <div class="flex gap-2">
+        <button type="submit" class="btn-primary">Save</button>
+        <button type="button" id="cancel-edit" class="btn-secondary" hidden>Cancel edit</button>
+      </div>
+    </form>
+
+    <!-- List -->
+    <section class="card">
+      <p id="list-message" class="mb-3" hidden></p>
+      <table class="table">
+        <thead><tr><th>Name</th><th>Aircraft</th><th>Rows (needed / available)</th><th>Total</th><th>Status</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <!-- Template for one ATA/level row, copied by blueprints.js -->
+  <template id="detail-row-template">
+    <tr>
+      <td><select class="input" data-field="ata_chapter" required></select></td>
+      <td><select class="input" data-field="level" required></select></td>
+      <td><input type="number" min="1" value="1" class="input w-32" data-field="question_count" required></td>
+      <td class="text-right"><button type="button" class="btn-danger btn-sm" data-action="remove-row">Remove</button></td>
+    </tr>
+  </template>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/blueprints.js"></script>
+</body>
+</html>

@@ -34,6 +34,26 @@ ALLOWED_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}  # Pillow 
 BACKUP_KEEP = 14
 SESSION_COOKIE_NAME = "lms_session"
 
+# ---------- Exams (Phase 2) ----------
+SECONDS_PER_QUESTION = 90  # 1.5 minutes per question
+PASS_PERCENT = 75          # PASS when correct answers >= 75% of all questions
+
+# Shown to the student before pressing Start. Placeholders are filled automatically
+# (see AGENT.md "Halaman persiapan").
+EXAM_INSTRUCTIONS_TEMPLATE = """Written Examination Paper
+{title}
+EXAMINATION {exam_number}
+
+Course Code: {course_code}
+
+The time allowed is {duration}. There is no additional time allowance for reading the questions.
+
+There are a maximum of 100 marks available; the pass mark is {pass_percent}%.
+
+It comprises {question_count} questions which require you to select the letter ({letters}) which you judge to be the best answer. You must only give one answer for each question. Each question is worth {marks_per_question} marks.
+
+Any trainee found during an examination to be cheating or in possession of material pertaining to the examination subject other than the examination papers and associated authorized documentation shall be disqualified from the training and may not take any training for at least 12 months after the date on the incident (Refer.to : TPM Sec.2.8)"""
+
 
 def ensure_storage_dirs() -> None:
     for folder in (STORAGE_DIR, IMAGE_DIR, BACKUP_DIR):

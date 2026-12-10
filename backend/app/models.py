@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from enum import Enum
 
-from sqlalchemy import JSON, Column, DateTime
+from sqlalchemy import JSON, Column, DateTime, UniqueConstraint
 from sqlalchemy.types import TypeDecorator
 from sqlmodel import Field, SQLModel
 
@@ -139,3 +139,124 @@ class QuestionLog(SQLModel, table=True):
     performed_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
     data_before: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
     data_after: dict = Field(sa_column=Column(JSON, nullable=False))
+
+
+# =====================================================================
+# Phase 2 — exams. See AGENT.md section "Fase 2 — Ujian".
+# =====================================================================
+
+class SessionStatus(str, Enum):
+    draft = "draft"
+    open = "open"
+    closed = "closed"
+
+
+class ParticipantStatus(str, Enum):
+    registered = "registered"
+    in_progress = "in_progress"
+    submitted = "submitted"
+
+
+class SubmitType(str, Enum):
+    manual = "manual"                  # student pressed Submit
+    timeout = "timeout"                # time is up
+    session_closed = "session_closed"  # Exam Manager closed the session
+
+
+class ExamBlueprint(SQLModel, table=True):
+    __tablename__ = "exam_blueprint"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    aircraft_type: str
+    is_active: bool = True
+    created_by: int = Field(foreign_key="account.id")
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
+class BlueprintDetail(SQLModel, table=True):
+    __tablename__ = "blueprint_detail"
+
+    id: int | None = Field(default=None, primary_key=True)
+    blueprint_id: int = Field(foreign_key="exam_blueprint.id", index=True)
+    ata_chapter: str
+    level: str
+    question_count: int
+
+
+class ExamSession(SQLModel, table=True):
+    __tablename__ = "exam_session"
+
+    id: int | None = Field(default=None, primary_key=True)
+    blueprint_id: int = Field(foreign_key="exam_blueprint.id")
+    title: str          # e.g. AIRBUS 330 CATEGORY A + C
+    exam_number: str    # e.g. 7
+    course_code: str    # e.g. JCT-0235207R (not unique)
+    status: SessionStatus = SessionStatus.draft
+    question_count: int = 0
+    duration_seconds: int = 0
+    generated_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    opened_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    closed_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    created_by: int = Field(foreign_key="account.id")
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
+class SessionQuestion(SQLModel, table=True):
+    __tablename__ = "session_question"
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: int = Field(foreign_key="exam_session.id", index=True)
+    question_id: int = Field(foreign_key="question.id")
+    ata_chapter: str  # copy, used to group questions when shuffling
+
+
+class ParticipantSession(SQLModel, table=True):
+    __tablename__ = "participant_session"
+    __table_args__ = (UniqueConstraint("session_id", "account_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: int = Field(foreign_key="exam_session.id", index=True)
+    account_id: int = Field(foreign_key="account.id", index=True)
+    status: ParticipantStatus = ParticipantStatus.registered
+    started_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    deadline_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    submitted_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    submit_type: SubmitType | None = None
+    device_token: str | None = None  # locks the exam to one browser
+
+
+class DeliveredQuestion(SQLModel, table=True):
+    __tablename__ = "delivered_question"
+
+    id: int | None = Field(default=None, primary_key=True)
+    participant_session_id: int = Field(foreign_key="participant_session.id", index=True)
+    question_id: int = Field(foreign_key="question.id")
+    ata_order: int
+    order_in_ata: int
+    display_number: int
+
+
+class Answer(SQLModel, table=True):
+    __tablename__ = "answer"
+    __table_args__ = (UniqueConstraint("participant_session_id", "question_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    participant_session_id: int = Field(foreign_key="participant_session.id", index=True)
+    question_id: int = Field(foreign_key="question.id")
+    selected_answer: str | None = None
+    is_correct: bool = False
+    answered_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
+class Result(SQLModel, table=True):
+    __tablename__ = "result"
+
+    id: int | None = Field(default=None, primary_key=True)
+    participant_session_id: int = Field(foreign_key="participant_session.id", unique=True)
+    total_questions: int
+    correct_count: int
+    wrong_count: int
+    score: int
+    passed: bool
+    duration_seconds: int

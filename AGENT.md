@@ -10,7 +10,7 @@ Dokumen ini adalah konteks untuk AI coding agent (Antigravity/Claude Code) yang 
 
 Project ini adalah cikal bakal **LMS (Learning Management System)** offline untuk pelatihan airline. **Project ini dibangun dari 0 (fresh codebase)** — BUKAN menggabungkan atau memakai ulang kode dari 2 aplikasi lama milik user (Exam Generator & Bank Soal). Dua aplikasi lama itu hanya jadi **referensi kebutuhan fitur**, bukan sumber kode. Jangan import, port, atau salin kode dari project lain.
 
-Jangka panjang: project ini akan berkembang jadi LMS penuh (ujian online untuk siswa, analisis hasil, dsb). **Fase saat ini HANYA fokus ke fitur Question Bank**, dengan 2 role aktif: **Examiner** dan **Exam Manager**. Role **Student** dan alur pengerjaan ujian BELUM digarap — jangan implementasikan kecuali diminta eksplisit.
+Jangka panjang: project ini akan berkembang jadi LMS penuh (ujian online untuk siswa, analisis hasil, dsb). **Fase 1 (Question Bank: Examiner + Exam Manager) sudah selesai.** Fase aktif: **Fase 2 — Ujian** (blueprint, sesi ujian, role **Student**), desainnya di bagian "Fase 2 — Ujian" di bawah.
 
 ## Konteks Lingkungan (penting untuk arsitektur)
 
@@ -189,30 +189,82 @@ Transisi lain apa pun → error `INVALID_STATUS_TRANSITION` (409). Contoh: appro
 ### Aturan lain
 - **Hak akses baca:** Examiner hanya bisa melihat soal **miliknya sendiri** (list, detail, log, gambar). Exam Manager bisa melihat semua.
 
-## Skema Database (fase LMS berikutnya — JANGAN diimplementasikan di fase 1)
+## Fase 2 — Ujian (Blueprint, Sesi, Student)
 
-Desain (diperbarui sesuai kebutuhan user, Des 2026):
-- `exam_blueprint` (id, name, aircraft_type, created_by (role exam_manager), created_at)
-- `blueprint_detail` (id, blueprint_id FK, ata_chapter, **level**, question_count) — satu baris per kombinasi ATA + level
-- `exam_session` (id, blueprint_id FK, duration_minutes, date, status)
-- `session_question` (session_id FK, question_id FK) — seleksi random soal **`approved`** per ATA, SAMA untuk semua peserta dalam 1 sesi
-- `participant_session` (id, session_id FK, account_id FK (role=student), status, login_time, submit_time)
-- `delivered_question` (participant_session_id FK, question_id FK, ata_order, order_in_ata, display_number) — hasil SHUFFLE per peserta, hanya ubah urutan tampil
-- `answer` (participant_session_id FK, question_id FK, selected_answer, is_correct)
-- `result` (participant_session_id FK, score, correct_count, wrong_count, duration_seconds)
+Semua keputusan di bawah berasal dari user (Des 2026). Kalau ada yang belum tercakup, **tanya user**.
 
-Aturan fase LMS (referensi):
-- **Blueprint** — contoh dari user: ujian aircraft `A330` butuh ATA 20 level 1 = 5 soal, ATA 20 level 2 = 3 soal, ATA 21 level 4 = 5 soal → 3 baris `blueprint_detail`. Satu blueprint = satu aircraft type; level ditentukan per baris. **Blueprint dibuat dan di-generate oleh Exam Manager** (keputusan user).
-- **Generate**: untuk setiap baris blueprint, sistem mengambil soal `approved` (bukan `retired`) yang cocok (aircraft_type + ata_chapter + level) secara **acak** sebanyak `question_count` → disimpan di `session_question`. Soal yang terpilih **SAMA untuk semua peserta** dalam 1 sesi.
-- **Validasi generate**: kalau soal `approved` untuk suatu kombinasi kurang dari `question_count` → generate GAGAL, tampilkan kombinasi mana yang kurang dan berapa kurangnya.
-- **Shuffle 2 layer per peserta** (dilakukan saat peserta mulai ujian):
-  - layer 1: urutan **kelompok ATA** diacak (misal peserta 1: ATA 21 lalu ATA 20; peserta 2: ATA 20 lalu ATA 21);
-  - layer 2: urutan soal **di dalam** tiap ATA diacak (soal dari level berbeda tapi ATA sama berada dalam 1 kelompok);
-  - soal tetap **dikelompokkan per ATA** (tidak dicampur antar ATA), nomor tampil (`display_number`) berurutan 1..N sesuai hasil acak;
-  - hasilnya: soalnya sama, tapi urutan kemungkinan berbeda untuk tiap peserta.
-  - **urutan opsi jawaban (A/B/C/D) TIDAK diacak** — tampil persis seperti di bank soal (keputusan user).
-- **Durasi ujian** = `total question_count × 1.5 menit`.
-- **Skor** = `FLOOR((correct_count / total_question_count) × 100)`.
+### Alur besar
+```
+Exam Manager: Blueprint ──► Exam Session (draft) ──generate──► soal terpilih ──► daftarkan peserta ──► Open ──► Close
+Student:      login ──► pilih ujian ──► halaman persiapan (catatan + tombol Start) ──► kerjakan ──► Review ──► Submit
+```
+
+### Tabel
+| Tabel | Field | Catatan |
+|---|---|---|
+| `exam_blueprint` | id, name, aircraft_type, is_active, created_by, created_at | kriteria ujian; bisa dipakai berkali-kali |
+| `blueprint_detail` | id, blueprint_id, ata_chapter, level, question_count | 1 baris per kombinasi ATA + level (unik per blueprint) |
+| `exam_session` | id, blueprint_id, title, exam_number, course_code, status, question_count, duration_seconds, generated_at, opened_at, closed_at, created_by, created_at | 1 pelaksanaan ujian |
+| `session_question` | id, session_id, question_id, ata_chapter | soal hasil generate, SAMA untuk semua peserta |
+| `participant_session` | id, session_id, account_id (student), status, started_at, deadline_at, submitted_at, submit_type, device_token | 1 peserta di 1 sesi |
+| `delivered_question` | id, participant_session_id, question_id, ata_order, order_in_ata, display_number | hasil shuffle per peserta |
+| `answer` | id, participant_session_id, question_id, selected_answer (nullable), is_correct, answered_at | unik per (peserta, soal); disimpan setiap kali peserta memilih |
+| `result` | id, participant_session_id, total_questions, correct_count, wrong_count, score, passed, duration_seconds | dihitung saat submit |
+
+Enum:
+- `exam_session.status`: `draft` → `open` → `closed`
+- `participant_session.status`: `registered` → `in_progress` → `submitted`
+- `participant_session.submit_type`: `manual` (tombol Submit), `timeout` (waktu habis), `session_closed` (sesi ditutup Exam Manager)
+
+### Blueprint (Exam Manager)
+- Contoh: aircraft `A330` → ATA 20 level 1 = 5 soal, ATA 20 level 2 = 3 soal, ATA 21 level 4 = 5 soal (3 baris `blueprint_detail`).
+- Satu blueprint = satu aircraft type. Master data harus aktif.
+
+### Exam session (Exam Manager)
+- Data yang **diisi manual**: `title` (contoh `AIRBUS 330 CATEGORY A + C`), `exam_number` (contoh `7`), `course_code` (contoh `JCT-0235207R`).
+- `course_code` **tidak unik** (kode yang sama bisa dipakai berulang) dan **bukan** kode soal maupun primary key.
+- Status `draft`: boleh edit data, generate / generate ulang, daftarkan / hapus peserta.
+- **Generate**: untuk tiap baris blueprint, ambil **acak** soal `approved` (bukan `retired`) yang cocok aircraft_type + ata_chapter + level sebanyak `question_count` → `session_question`. Kalau stok kurang → GAGAL, sebutkan semua kombinasi yang kurang (contoh: `ATA 20 / level 2: need 3, available 1`).
+- `question_count` = total soal hasil generate; `duration_seconds` = `question_count × 90` (1,5 menit per soal).
+- **Open** (dari `draft`): harus sudah di-generate dan punya minimal 1 peserta. Setelah open, soal & peserta terkunci.
+- **Close** (dari `open`): peserta `in_progress` otomatis di-submit (`submit_type = session_closed`). Peserta yang belum mulai tidak punya hasil.
+
+### Peserta & login student
+- Akun student dibuat Exam Manager: manual atau **import Excel** (kolom `id_number`, `name`). Login student: `id_number` saja.
+- Peserta **didaftarkan per sesi** oleh Exam Manager. Student hanya melihat sesi yang dia terdaftar.
+- **Kunci 1 perangkat:** saat Start, server membuat `device_token` acak, disimpan di `participant_session` dan di cookie sesi browser tersebut. Request ujian dari browser lain (token beda) ditolak dengan pesan *"Exam already in progress on another computer. Ask the Exam Manager to allow re-login."*
+- **Allow re-login** (Exam Manager): mengosongkan `device_token`; browser berikutnya yang membuka ujian akan mendapat token baru. **Timer tetap berjalan.**
+
+### Halaman persiapan (sebelum Start)
+Muncul saat student memilih ujian. Isinya dari template tetap di `config.py` (`EXAM_INSTRUCTIONS_TEMPLATE`), nilai diisi otomatis:
+
+| Placeholder | Sumber |
+|---|---|
+| `{title}`, `{exam_number}`, `{course_code}` | diisi manual di sesi |
+| `{duration}` | otomatis dari `duration_seconds` (contoh `48 minutes`) |
+| `{question_count}` | otomatis, jumlah soal hasil generate |
+| `{letters}` | otomatis: `A, B, C, D` kalau ada soal 4 opsi, `A, B, C` kalau semua soal 3 opsi |
+| `{marks_per_question}` | otomatis: `100 / question_count`, maks. 3 desimal, pemisah koma (contoh `3,125`) |
+
+Tombol **Start** hanya aktif kalau sesi berstatus `open`.
+
+### Mengerjakan ujian
+- **Shuffle 2 layer per peserta** (saat Start): acak urutan **kelompok ATA**, lalu acak urutan soal **di dalam** tiap ATA. Soal tetap dikelompokkan per ATA (level berbeda dalam ATA yang sama = 1 kelompok). `display_number` 1..N. **Opsi A/B/C/D TIDAK diacak.**
+- Timer **per peserta**: `deadline_at = started_at + duration_seconds`. Waktu dihitung server, bukan browser.
+- Setiap pilihan jawaban langsung disimpan (aman kalau PC mati). Peserta boleh mengganti jawaban sebelum submit.
+- Tombol **Next/Finish** → halaman **Review**: daftar nomor yang belum dijawab → tombol **Submit** (dengan konfirmasi).
+- **Auto-submit** saat waktu habis: browser mengirim submit saat timer 0, DAN server mengecek di setiap request ujian/hasil — kalau `now > deadline_at` dan masih `in_progress`, langsung di-submit (`submit_type = timeout`). Jawaban yang masuk setelah deadline ditolak.
+- Setelah submit, student **tidak melihat nilai** — hanya pesan "Your answers have been submitted."
+
+### Penilaian
+- `score = FLOOR(correct_count / total_questions × 100)` → bilangan bulat tanpa koma (74,90 → 74).
+- **Lulus = benar minimal 75% dari total soal** (cek dengan integer: `correct_count × 100 >= 75 × total_questions`). Label: `PASS` / `REMEDIAL`. Contoh 32 soal → minimal 24 benar.
+- `wrong_count` = total − benar (soal kosong dihitung salah).
+- `duration_seconds` = `submitted_at − started_at`.
+
+### Hasil (Exam Manager)
+- Per sesi: tabel peserta (status, skor, PASS/REMEDIAL, benar/salah, durasi, submit_type) + export Excel.
+- Analisis per soal: kode soal, ATA, level, % peserta yang menjawab benar.
 
 ## Proyek Terkait (HANYA referensi kebutuhan fitur — jangan ambil kode)
 

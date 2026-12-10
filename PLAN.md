@@ -10,7 +10,7 @@
 3. Kalau lulus, centang `[x]`. Kalau ada yang tidak jelas, **tanya user**, jangan menebak.
 4. Prinsip: **pilih cara paling sederhana yang berfungsi.** Jangan tambah library, layer, atau fitur yang tidak diminta.
 
-**Fase aktif: Fase 1 — Question Bank (Examiner + Exam Manager).** Role Student & ujian belum dikerjakan.
+**Fase 1 selesai. Fase aktif: Fase 2 — Ujian & Student** (lihat checklist Fase 2 di bawah).
 
 ---
 
@@ -91,6 +91,7 @@ Catatan:
   tools\tailwindcss.exe -c frontend\tailwind\tailwind.config.js -i frontend\tailwind\input.css -o frontend\static\css\app.css --minify
   ```
   Ulangi build setiap menambah class Tailwind baru, lalu commit `app.css`.
+- Ambil nilai input form dengan `form.elements.nama_field` atau `document.getElementById(...)`, **jangan** `form.nama_field` — `form.name` dan `form.title` adalah properti bawaan `<form>`, bukan input.
 - `api.js` berisi 1 fungsi `api(method, url, body)` untuk semua `fetch`:
   - kalau respons `401` → pindah ke halaman login
   - kalau error lain → tampilkan `message` dari respons
@@ -270,14 +271,37 @@ Cara: buat class `AppError(code, message, status)`, lalu daftarkan exception han
 
 ---
 
-## Fase 2 — Ujian & Student (BELUM dikerjakan)
+## Fase 2 — Ujian & Student (sedang dikerjakan)
 
-- Blueprint ujian (dibuat & di-generate oleh **Exam Manager**): 1 aircraft type, beberapa baris **ATA + level + jumlah soal** (contoh: A330 → ATA 20 lvl 1 = 5, ATA 20 lvl 2 = 3, ATA 21 lvl 4 = 5)
-- Validasi stok soal `approved` per kombinasi (gagal + pesan kombinasi mana yang kurang)
-- Generate sesi ujian: pilih soal secara acak per baris blueprint, soal SAMA untuk semua peserta
-- Shuffle 2 layer per peserta: acak urutan kelompok ATA, lalu acak soal di dalam tiap ATA (soal tetap dikelompokkan per ATA). Opsi A/B/C/D **tidak** diacak
-- Login student, timer (jumlah soal × 1.5 menit), auto-submit
-- Hitung skor = FLOOR(benar / total × 100), dashboard hasil
+Desain lengkap & aturan: `AGENT.md` bagian "Fase 2 — Ujian". Kerjakan berurutan, API + test dulu, UI seadanya.
+
+### 2.1 Blueprint & Exam Session (Exam Manager)
+- [x] Tabel `exam_blueprint`, `blueprint_detail`, `exam_session`, `session_question`
+- [x] CRUD blueprint (`/api/blueprints`)
+- [x] CRUD exam session + generate (validasi stok, acak per baris blueprint)
+- [x] Halaman Blueprints & Exam Sessions
+- [x] Test: generate sukses, stok kurang → error per kombinasi, retired tidak terpilih, tidak bisa generate setelah open
+
+### 2.2 Student & Peserta
+- [ ] Akun student: tambah manual + import Excel (`id_number`, `name`)
+- [ ] Daftarkan / hapus peserta sesi (hanya saat `draft`)
+- [ ] Open / Close sesi (Close → auto-submit peserta `in_progress`)
+- [ ] Test: open butuh generate + peserta, close auto-submit, peserta terkunci setelah open
+
+### 2.3 Pengerjaan Ujian (Student)
+- [ ] Daftar ujian milik student, halaman persiapan (template catatan + tombol Start)
+- [ ] Start: shuffle 2 layer → `delivered_question`, `deadline_at`, `device_token`
+- [ ] Ambil soal (tanpa kunci jawaban!), simpan jawaban, review (nomor kosong), submit
+- [ ] Auto-submit saat waktu habis (browser + cek server), tolak jawaban setelah deadline
+- [ ] Kunci 1 perangkat + tombol "Allow re-login" untuk Exam Manager
+- [ ] Halaman student: daftar ujian, persiapan, ujian (navigasi nomor + timer), review, selesai
+- [ ] Test: shuffle per ATA, kunci jawaban tidak bocor, timeout, device lock, re-login
+
+### 2.4 Hasil
+- [ ] Hitung `result` saat submit (skor FLOOR, PASS jika benar ≥ 75% soal)
+- [ ] Halaman hasil per sesi + export Excel
+- [ ] Analisis per soal (% benar)
+- [ ] Test: skor & PASS/REMEDIAL (contoh 32 soal: 24 benar = PASS 75, 23 benar = REMEDIAL 71)
 
 ## Fase 3 — LMS Penuh (belum dibahas)
 

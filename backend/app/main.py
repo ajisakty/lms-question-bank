@@ -16,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import config
 from .db import backup_database, init_db
 from .errors import register_error_handlers
-from .routers import accounts, auth, master, question_excel, questions
+from .routers import accounts, auth, blueprints, exam_sessions, master, question_excel, questions
 
 logger = logging.getLogger("lms")
 
@@ -75,6 +75,8 @@ app.include_router(master.router, prefix="/api")
 # question_excel MUST come before questions: otherwise "/questions/export" is read as "/questions/{question_id}".
 app.include_router(question_excel.router, prefix="/api")
 app.include_router(questions.router, prefix="/api")
+app.include_router(blueprints.router, prefix="/api")
+app.include_router(exam_sessions.router, prefix="/api")
 
 
 @app.get("/", include_in_schema=False)
