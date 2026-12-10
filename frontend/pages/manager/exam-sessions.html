@@ -18,31 +18,11 @@
   </header>
 
   <main class="mx-auto max-w-6xl space-y-6 px-4 py-6">
-    <h1 class="text-2xl font-semibold text-gray-900">Exam Sessions</h1>
+    <div class="flex items-center">
+      <h1 class="text-2xl font-semibold text-gray-900">Exam Sessions</h1>
+      <a href="/manager/generator.html" class="btn-primary ml-auto">+ New exam (Exam Generator)</a>
+    </div>
 
-    <form id="create-form" class="card space-y-4">
-      <h2 class="font-semibold text-gray-800">New Exam Session</h2>
-      <div class="flex flex-wrap gap-3">
-        <div class="w-64">
-          <label for="blueprint_id" class="label">Blueprint</label>
-          <select id="blueprint_id" class="input" required></select>
-        </div>
-        <div class="w-80">
-          <label for="title" class="label">Title</label>
-          <input id="title" class="input" required placeholder="e.g. AIRBUS 330 CATEGORY A + C">
-        </div>
-        <div class="w-32">
-          <label for="exam_number" class="label">Examination No.</label>
-          <input id="exam_number" class="input" required placeholder="e.g. 7">
-        </div>
-        <div class="w-56">
-          <label for="course_code" class="label">Course Code</label>
-          <input id="course_code" class="input" required placeholder="e.g. JCT-0235207R">
-        </div>
-      </div>
-      <p id="create-message" hidden></p>
-      <button type="submit" class="btn-primary">Create</button>
-    </form>
 
     <section class="card space-y-3">
       <select id="filter-status" class="input w-44">

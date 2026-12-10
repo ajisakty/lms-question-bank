@@ -14,6 +14,7 @@ from PIL import Image
 from sqlmodel import Session, SQLModel, col, func, or_, select
 
 from .. import config
+from .master import require_level
 from ..auth import get_current_user, require_role
 from ..db import get_session
 from ..errors import AppError
@@ -21,7 +22,7 @@ from ..models import (
     Account,
     AircraftType,
     AtaChapter,
-    Level,
+    LEVELS,
     LogAction,
     Question,
     QuestionLog,
@@ -50,7 +51,8 @@ class QuestionInput(SQLModel):
     correct_answer: str
     aircraft_type: str
     ata_chapter: str
-    level: str
+    level: int
+    reference: str | None = None
 
 
 class QuestionCreate(QuestionInput):
@@ -70,7 +72,8 @@ class QuestionOut(SQLModel):
     option_count: int
     aircraft_type: str
     ata_chapter: str
-    level: str
+    level: int
+    reference: str | None
     image: str | None
     image_url: str | None
     source: QuestionSource
@@ -171,7 +174,6 @@ def clean_input(session: Session, data: QuestionInput) -> dict:
     for table, value, label in (
         (AircraftType, data.aircraft_type, "Aircraft type"),
         (AtaChapter, data.ata_chapter, "ATA chapter"),
-        (Level, data.level, "Level"),
     ):
         item = session.exec(select(table).where(table.code == value)).first()
         if item is None or not item.is_active:
@@ -185,7 +187,8 @@ def clean_input(session: Session, data: QuestionInput) -> dict:
         "correct_answer": correct_answer,
         "aircraft_type": data.aircraft_type,
         "ata_chapter": data.ata_chapter,
-        "level": data.level,
+        "level": require_level(data.level),
+        "reference": (data.reference or "").strip() or None,
     }
 
 
@@ -211,7 +214,7 @@ def filtered_query(
     status: QuestionStatus | None = None,
     aircraft_type: str | None = None,
     ata_chapter: str | None = None,
-    level: str | None = None,
+    level: int | None = None,
     created_by: int | None = None,
     search: str | None = None,
 ):
@@ -310,7 +313,7 @@ def list_questions(
     status: QuestionStatus | None = None,
     aircraft_type: str | None = None,
     ata_chapter: str | None = None,
-    level: str | None = None,
+    level: int | None = None,
     created_by: int | None = None,
     search: str | None = None,
     page: int = Query(1, ge=1),
@@ -322,6 +325,37 @@ def list_questions(
     total = session.exec(select(func.count()).select_from(query.subquery())).one()
     rows = session.exec(query.offset((page - 1) * page_size).limit(page_size)).all()
     return QuestionPage(items=[to_out(session, q) for q in rows], total=total, page=page, page_size=page_size)
+
+
+class QuestionStats(SQLModel):
+    total: int
+    by_level: dict[int, int]      # {1: .., 2: .., 3: ..}
+    by_status: dict[str, int]     # {"draft": .., "needs_revision": .., "approved": .., "retired": ..}
+    by_ata: dict[str, int]        # {"21": .., ...}
+
+
+# NOTE: must be registered BEFORE "/{question_id}", otherwise "stats" is read as a question id.
+@router.get("/stats", response_model=QuestionStats)
+def question_stats(
+    aircraft_type: str | None = None,
+    ata_chapter: str | None = None,
+    created_by: int | None = None,
+    search: str | None = None,
+    session: Session = Depends(get_session),
+    user: Account = Depends(get_current_user),
+):
+    """Counts for the dashboard cards. Uses the list filters EXCEPT level and status
+    (the cards themselves show the split per level and per status)."""
+    query = filtered_query(user, None, aircraft_type, ata_chapter, None, created_by, search)
+    rows = session.exec(query).all()
+    by_level = {level: 0 for level in LEVELS}
+    by_status = {status.value: 0 for status in QuestionStatus}
+    by_ata: dict[str, int] = {}
+    for q in rows:
+        by_level[q.level] = by_level.get(q.level, 0) + 1
+        by_status[q.status.value] += 1
+        by_ata[q.ata_chapter] = by_ata.get(q.ata_chapter, 0) + 1
+    return QuestionStats(total=len(rows), by_level=by_level, by_status=by_status, by_ata=dict(sorted(by_ata.items())))
 
 
 @router.get("/{question_id}", response_model=QuestionOut)

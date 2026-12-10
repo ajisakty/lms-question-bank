@@ -68,8 +68,10 @@ Semua datetime disimpan dalam **UTC** (timezone-aware), dikonversi ke waktu loka
 | is_active | bool, default true | akun nonaktif tidak bisa login. Akun **tidak pernah dihapus** (karena direferensikan FK) |
 | created_at | datetime | |
 
-### Tabel master data: `aircraft_type`, `ata_chapter`, `level`
-Ketiganya struktur sama, dikelola Exam Manager, ditampilkan sebagai **dropdown** di form soal.
+### Tabel master data: `aircraft_type`, `ata_chapter`
+> Fase 2.5: master data `level` **dihapus** — level sekarang pilihan tetap 1/2/3 (lihat tabel `question`).
+
+Keduanya struktur sama, dikelola Exam Manager, ditampilkan sebagai **dropdown** di form soal.
 
 | Field | Tipe | Keterangan |
 |---|---|---|
@@ -91,7 +93,8 @@ Format `code`: huruf besar, angka, `_` dan `-` saja (otomatis diubah ke huruf be
 | option_count | int | 3 atau 4 — **dihitung server** dari jumlah key `options`, tidak dikirim client |
 | aircraft_type | varchar | harus ada & aktif di master `aircraft_type.code` |
 | ata_chapter | varchar | harus ada & aktif di master `ata_chapter.code` |
-| level | varchar | harus ada & aktif di master `level.code` |
+| level | int | **pilihan tetap**: `1` = Easy, `2` = Medium, `3` = Hard (tingkat kesulitan, mengikuti aplikasi referensi). Bukan master data |
+| reference | text, nullable | referensi sumber soal, contoh `AMM 21-51-00` / `TM Chapter 3` (opsional). Untuk Examiner & Exam Manager, **tidak pernah dikirim ke student** |
 | image | varchar (path relatif), nullable | path file gambar aktif, **bukan** blob. Lihat aturan gambar |
 | source | enum | `manual` (form) / `imported` (dari Excel) |
 | status | enum | `draft` / `needs_revision` / `approved` / `retired` |
@@ -162,7 +165,7 @@ Transisi lain apa pun → error `INVALID_STATUS_TRANSITION` (409). Contoh: appro
 
 ### Import & export Excel
 - Template `.xlsx` didownload dari aplikasi (tombol "Download Import Template"), jadi user tidak perlu mencari file template. Isinya 3 sheet: `Questions` (header kolom), `Instructions` (cara isi), `Master Data` (daftar kode master data aktif).
-- Kolom: `code, aircraft_type, ata_chapter, level, question_text, option_a, option_b, option_c, option_d, correct_answer`. `option_d` kosong = soal 3 opsi.
+- Kolom: `code, aircraft_type, ata_chapter, level, question_text, option_a, option_b, option_c, option_d, correct_answer, reference`. `option_d` kosong = soal 3 opsi. `level` = 1, 2 atau 3. `reference` opsional.
 - Import **all-or-nothing**: kalau ada 1 baris salah, tidak ada yang disimpan, dan semua error dikembalikan per nomor baris.
 - Validasi sama persis dengan form (master data aktif, kode unik — termasuk duplikat di dalam file yang sama).
 - Status hasil import: oleh **Exam Manager → `approved`** (migrasi bank soal lama yang sudah terverifikasi); oleh **Examiner → `draft`** (perlu review). Tercatat di `question_log` dengan action `import`.
@@ -173,7 +176,7 @@ Transisi lain apa pun → error `INVALID_STATUS_TRANSITION` (409). Contoh: appro
 - `options` harus 3 atau 4 key, key harus berurutan persis `A,B,C` atau `A,B,C,D`. Value tidak boleh kosong (setelah trim) dan tidak boleh duplikat.
 - `correct_answer` harus salah satu key di `options`.
 - `option_count` dihitung server, tidak diterima dari client.
-- `aircraft_type`, `ata_chapter`, `level` harus ada di master data dan `is_active = true` (untuk create & edit).
+- `aircraft_type`, `ata_chapter` harus ada di master data dan `is_active = true` (untuk create & edit). `level` harus 1, 2 atau 3.
 - `question_text` tidak boleh kosong.
 
 ### Gambar soal
@@ -203,8 +206,8 @@ Student:      login ──► pilih ujian ──► halaman persiapan (catatan +
 | Tabel | Field | Catatan |
 |---|---|---|
 | `exam_blueprint` | id, name, aircraft_type, is_active, created_by, created_at | kriteria ujian; bisa dipakai berkali-kali |
-| `blueprint_detail` | id, blueprint_id, ata_chapter, level, question_count | 1 baris per kombinasi ATA + level (unik per blueprint) |
-| `exam_session` | id, blueprint_id, title, exam_number, course_code, status, question_count, duration_seconds, generated_at, opened_at, closed_at, created_by, created_at | 1 pelaksanaan ujian |
+| `blueprint_detail` | id, blueprint_id, label, ata_chapter, level, question_count | 1 aturan = 1 baris. `label` opsional (default otomatis `ATA 21 · Level 2`). Kombinasi ATA + level unik per blueprint |
+| `exam_session` | id, blueprint_id (nullable — sesi dengan soal pilihan manual boleh tanpa blueprint), aircraft_type, title, exam_number, course_code, status, question_count, duration_seconds, generated_at, opened_at, closed_at, created_by, created_at | 1 pelaksanaan ujian |
 | `session_question` | id, session_id, question_id, ata_chapter | soal hasil generate, SAMA untuk semua peserta |
 | `participant_session` | id, session_id, account_id (student), status, started_at, deadline_at, submitted_at, submit_type, device_token | 1 peserta di 1 sesi |
 | `delivered_question` | id, participant_session_id, question_id, ata_order, order_in_ata, display_number | hasil shuffle per peserta |
@@ -217,14 +220,17 @@ Enum:
 - `participant_session.submit_type`: `manual` (tombol Submit), `timeout` (waktu habis), `session_closed` (sesi ditutup Exam Manager)
 
 ### Blueprint (Exam Manager)
-- Contoh: aircraft `A330` → ATA 20 level 1 = 5 soal, ATA 20 level 2 = 3 soal, ATA 21 level 4 = 5 soal (3 baris `blueprint_detail`).
-- Satu blueprint = satu aircraft type. Master data harus aktif.
+- Contoh: aircraft `A330` → ATA 20 level 1 = 5 soal, ATA 20 level 2 = 3 soal, ATA 21 level 3 = 5 soal (3 aturan).
+- **Satu ujian = satu aircraft** (dipilih sekali per blueprint/sesi). Setiap aturan **wajib** ATA + level + jumlah (semua harus diisi). Master data harus aktif.
+- **Cek stok live (dari referensi):** saat menyusun aturan, setiap aturan langsung menampilkan `tersedia / dibutuhkan` (soal `approved`) sebelum disimpan atau di-generate.
 
 ### Exam session (Exam Manager)
 - Data yang **diisi manual**: `title` (contoh `AIRBUS 330 CATEGORY A + C`), `exam_number` (contoh `7`), `course_code` (contoh `JCT-0235207R`).
 - `course_code` **tidak unik** (kode yang sama bisa dipakai berulang) dan **bukan** kode soal maupun primary key.
 - Status `draft`: boleh edit data, generate / generate ulang, daftarkan / hapus peserta.
-- **Generate**: untuk tiap baris blueprint, ambil **acak** soal `approved` (bukan `retired`) yang cocok aircraft_type + ata_chapter + level sebanyak `question_count` → `session_question`. Kalau stok kurang → GAGAL, sebutkan semua kombinasi yang kurang (contoh: `ATA 20 / level 2: need 3, available 1`).
+- **Generate**: untuk tiap aturan, ambil **acak** soal `approved` (bukan `retired`) yang cocok aircraft_type + ata_chapter + level sebanyak `question_count` → `session_question`. Kalau stok kurang → GAGAL, pesan per aturan gaya referensi: `Not enough questions for "ATA 20 · Level 2": need 3, available 1. Ask the examiners to add questions.`
+- **Ganti satu soal (dari referensi)**, hanya saat sesi `draft`: per soal ada tombol **Reshuffle** (ganti acak dengan soal lain yang cocok aircraft + ATA + level dan belum ada di sesi) dan **Pick** (pilih sendiri dari daftar soal yang cocok). Komposisi ATA/level tetap sama.
+- **Pilih soal manual (dari referensi)**: selain generate dari blueprint, Exam Manager boleh memilih **seluruh** soal sesi secara manual dari bank (hanya `approved`, hanya aircraft sesi). Bisa juga untuk sesi tanpa blueprint. `question_count` & durasi dihitung ulang.
 - `question_count` = total soal hasil generate; `duration_seconds` = `question_count × 90` (1,5 menit per soal).
 - **Open** (dari `draft`): harus sudah di-generate dan punya minimal 1 peserta. Setelah open, soal & peserta terkunci.
 - **Close** (dari `open`): peserta `in_progress` otomatis di-submit (`submit_type = session_closed`). Peserta yang belum mulai tidak punya hasil.
@@ -265,6 +271,17 @@ Tombol **Start** hanya aktif kalau sesi berstatus `open`.
 ### Hasil (Exam Manager)
 - Per sesi: tabel peserta (status, skor, PASS/REMEDIAL, benar/salah, durasi, submit_type) + export Excel.
 - Analisis per soal: kode soal, ATA, level, % peserta yang menjawab benar.
+
+### Susunan tampilan (Fase 2.5 — mengikuti komponen aplikasi referensi)
+Gaya visual tetap sederhana (UI final dari Google Stitch); yang penting **komponennya** ada:
+- **Question Bank** (Examiner: soal sendiri, Exam Manager: semua soal = halaman review):
+  - kartu statistik: Total, Level 1 (Easy), Level 2 (Medium), Level 3 (Hard), + jumlah per status;
+  - filter: cari teks/kode, aircraft, ATA, level (tombol segmen All/1/2/3), status;
+  - daftar soal berupa **kartu**: `kode · Level · aircraft · ATA · jumlah opsi`, teks soal, opsi dengan kunci ditandai, tombol lihat/sembunyikan **Reference**, tombol aksi sesuai role & status (Edit, Duplicate, Delete, Approve, Request Revision, Retire, History);
+  - tambah/edit/duplikat soal lewat **modal** (bukan halaman terpisah).
+- **Excel Import/Export**: halaman tersendiri (download template, import, export dengan filter).
+- **Exam Generator** (Exam Manager): satu halaman berisi pilihan mode **Rule-based (generate acak)** / **Manual pick**, rule builder (aircraft + daftar aturan ATA/level/jumlah dengan cek stok live), data sesi (title, exam number, course code), tombol Generate, lalu **preview soal terpilih** (dikelompokkan per ATA) dengan tombol Reshuffle / Pick per soal.
+- **Exam Sessions**: daftar sesi (riwayat) → detail sesi (peserta, open/close, hasil) seperti sekarang.
 
 ## Proyek Terkait (HANYA referensi kebutuhan fitur — jangan ambil kode)
 

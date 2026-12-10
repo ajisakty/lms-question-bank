@@ -1,6 +1,6 @@
 import pytest
 
-TYPES = ["aircraft-types", "ata-chapters", "levels"]
+TYPES = ["aircraft-types", "ata-chapters"]
 
 
 @pytest.mark.parametrize("master_type", TYPES)
@@ -12,8 +12,8 @@ def test_create_and_list(manager_client, master_type):
 
 
 def test_duplicate_code_rejected(manager_client):
-    manager_client.post("/api/master/levels", json={"code": "B1", "name": "Category B1"})
-    response = manager_client.post("/api/master/levels", json={"code": "b1", "name": "Again"})
+    manager_client.post("/api/master/ata-chapters", json={"code": "B1", "name": "Category B1"})
+    response = manager_client.post("/api/master/ata-chapters", json={"code": "b1", "name": "Again"})
     assert response.status_code == 409
     assert response.json()["code"] == "CONFLICT"
 
@@ -35,13 +35,14 @@ def test_deactivate_hides_from_default_list(manager_client):
 
 def test_unknown_type_is_404(manager_client):
     assert manager_client.get("/api/master/colors").status_code == 404
+    assert manager_client.get("/api/master/levels").status_code == 404  # levels are fixed, not master data
 
 
 def test_examiner_can_read_but_not_write(examiner_client):
-    assert examiner_client.get("/api/master/levels").status_code == 200
-    assert examiner_client.post("/api/master/levels", json={"code": "B1", "name": "X"}).status_code == 403
-    assert examiner_client.put("/api/master/levels/1", json={"name": "X"}).status_code == 403
+    assert examiner_client.get("/api/master/ata-chapters").status_code == 200
+    assert examiner_client.post("/api/master/ata-chapters", json={"code": "B1", "name": "X"}).status_code == 403
+    assert examiner_client.put("/api/master/ata-chapters/1", json={"name": "X"}).status_code == 403
 
 
 def test_requires_login(client):
-    assert client.get("/api/master/levels").status_code == 401
+    assert client.get("/api/master/ata-chapters").status_code == 401

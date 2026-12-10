@@ -220,3 +220,15 @@ def test_allow_relogin_only_while_working(client, exam_id):
     row = participant_row(client, exam_id)  # registered, not started
     response = client.post(f"/api/exam-sessions/{exam_id}/participants/{row['id']}/allow-relogin")
     assert response.status_code == 409
+
+
+def test_reference_never_sent_to_student(client, session, exam_id):
+    from backend.app.models import Question
+    for question in session.query(Question).all():
+        question.reference = "AMM SECRET 99"
+        session.add(question)
+    session.commit()
+    start(client, exam_id)
+    response = client.get(f"/api/student/exams/{exam_id}/questions")
+    assert "AMM SECRET 99" not in response.text
+    assert all("reference" not in q for q in response.json()["questions"])

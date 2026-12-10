@@ -10,9 +10,10 @@ function renderQuestion(q) {
   document.getElementById("q-code").textContent = q.code;
   document.getElementById("q-status").innerHTML = statusBadge(q.status);
   document.getElementById("q-meta").textContent =
-    `${q.aircraft_type} · ATA ${q.ata_chapter} · ${q.level} · by ${q.created_by_name} · updated ${formatDate(q.updated_at)}` +
+    `${q.aircraft_type} · ATA ${q.ata_chapter} · ${levelLabel(q.level)} · by ${q.created_by_name} · updated ${formatDate(q.updated_at)}` +
     (q.previous_version_id ? ` · new version of question #${q.previous_version_id}` : "");
   document.getElementById("q-text").textContent = q.question_text;
+  document.getElementById("q-reference").textContent = q.reference ? `Reference: ${q.reference}` : "";
 
   const note = document.getElementById("q-revision-note");
   showMessage(note, q.status === "needs_revision" ? `Revision note: ${q.revision_note}` : "");
@@ -35,11 +36,11 @@ function renderActions(q) {
   const buttons = [];
   if (user.role === "examiner") {
     if (["draft", "needs_revision"].includes(q.status)) {
-      buttons.push(`<a class="btn-primary btn-sm" href="/examiner/question-form.html?id=${q.id}">Edit</a>`);
+      buttons.push(`<a class="btn-primary btn-sm" href="/question-bank.html?edit=${q.id}">Edit</a>`);
     }
     if (q.status === "draft") buttons.push(`<button class="btn-danger btn-sm" data-action="delete">Delete</button>`);
     if (q.status === "approved") {
-      buttons.push(`<a class="btn-secondary btn-sm" href="/examiner/question-form.html?from=${q.id}">Create New Version</a>`);
+      buttons.push(`<a class="btn-secondary btn-sm" href="/question-bank.html?version=${q.id}">Create New Version</a>`);
     }
   } else if (user.role === "exam_manager") {
     if (q.status === "draft") {

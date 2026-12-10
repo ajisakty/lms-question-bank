@@ -58,7 +58,7 @@ class QuestionAnalysisOut(SQLModel):
     question_id: int
     code: str
     ata_chapter: str
-    level: str
+    level: int
     question_text: str
     correct_answer: str
     submitted_count: int       # students who submitted

@@ -18,7 +18,7 @@ function renderSession(s) {
   document.getElementById("s-title").textContent = `${s.title} — Examination ${s.exam_number}`;
   document.getElementById("s-status").innerHTML = `<span class="badge ${SESSION_STATUS_STYLES[s.status]}">${s.status}</span>`;
   document.getElementById("s-meta").textContent =
-    `Course code ${s.course_code} · Blueprint: ${s.blueprint_name} (${s.aircraft_type}) · ` +
+    `Course code ${s.course_code} · ${s.blueprint_name ? `Blueprint: ${s.blueprint_name}` : "Manual pick"} (${s.aircraft_type}) · ` +
     (s.question_count ? `${s.question_count} questions · ${formatSeconds(s.duration_seconds)}` : "questions not generated yet") +
     ` · ${s.participant_count} participants`;
 
@@ -27,7 +27,9 @@ function renderSession(s) {
   editForm.elements.course_code.value = s.course_code;
   // Only a draft session can be changed
   for (const element of editForm.elements) element.disabled = !isDraft;
-  document.getElementById("generate-btn").hidden = !isDraft;
+  document.getElementById("generate-btn").hidden = !isDraft || !s.blueprint_id;  // manual-pick exams have no blueprint
+  document.getElementById("generator-btn").hidden = !isDraft;
+  document.getElementById("generator-btn").href = `/manager/generator.html?session=${s.id}`;
   document.getElementById("generate-btn").textContent = s.question_count ? "Generate Again" : "Generate Questions";
   document.getElementById("delete-btn").hidden = !isDraft;
   document.getElementById("open-btn").hidden = !isDraft;
@@ -93,7 +95,7 @@ async function loadAnalysis() {
     const low = q.percent_correct < 50 ? "text-red-700 font-semibold" : "";
     return `<tr>
       <td class="whitespace-nowrap font-mono"><a class="text-blue-700 underline" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
-      <td>${escapeHtml(q.ata_chapter)}</td><td>${escapeHtml(q.level)}</td>
+      <td>${escapeHtml(q.ata_chapter)}</td><td>${q.level}</td>
       <td>${escapeHtml(q.question_text.length > 70 ? q.question_text.slice(0, 70) + "…" : q.question_text)}</td>
       <td>${q.correct_answer}</td>
       <td class="${low}">${q.percent_correct}%</td>
@@ -130,7 +132,7 @@ async function loadQuestionsAndInstructions(questionCount) {
   document.getElementById("question-rows").innerHTML = questions.map((q) => `
     <tr>
       <td class="whitespace-nowrap font-mono"><a class="text-blue-700 underline" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
-      <td>${escapeHtml(q.ata_chapter)}</td><td>${escapeHtml(q.level)}</td><td>${q.option_count}</td>
+      <td>${escapeHtml(q.ata_chapter)}</td><td>${q.level}</td><td>${q.option_count}</td>
       <td>${escapeHtml(q.question_text)}</td>
     </tr>`).join("");
 }

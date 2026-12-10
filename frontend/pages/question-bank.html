@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Question Bank — LMS Question Bank</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<!--
+  Question Bank (Examiner: own questions, Exam Manager: all questions = review).
+  Optional URL: ?edit=5 (open edit form), ?version=5 (new version of approved question 5)
+-->
+<body class="min-h-screen bg-gray-100">
+  <header class="bg-blue-900 text-white">
+    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
+      <span class="mr-4 font-semibold">LMS Question Bank</span>
+      <nav id="nav-links" class="flex gap-1"></nav>
+      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
+      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl space-y-4 px-4 py-6">
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 class="text-2xl font-semibold text-gray-900">Question Bank</h1>
+      <div class="ml-auto flex gap-2">
+        <a href="/excel.html" class="btn-secondary">Excel Import / Export</a>
+        <a id="generator-link" href="/manager/generator.html" class="btn-secondary" hidden>Exam Generator</a>
+        <button id="new-btn" class="btn-primary" hidden>+ New Question</button>
+      </div>
+    </div>
+
+    <!-- Dashboard cards -->
+    <section class="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div class="card p-4"><p class="text-xs text-gray-500">Total questions</p><p id="stat-total" class="text-2xl font-semibold">-</p></div>
+      <div class="card p-4"><p class="text-xs text-gray-500">Level 1 (Easy)</p><p id="stat-level-1" class="text-2xl font-semibold text-green-700">-</p></div>
+      <div class="card p-4"><p class="text-xs text-gray-500">Level 2 (Medium)</p><p id="stat-level-2" class="text-2xl font-semibold text-yellow-700">-</p></div>
+      <div class="card p-4"><p class="text-xs text-gray-500">Level 3 (Hard)</p><p id="stat-level-3" class="text-2xl font-semibold text-red-700">-</p></div>
+    </section>
+    <p id="stat-status" class="text-sm text-gray-600"></p>
+
+    <!-- Filters -->
+    <section class="card space-y-3 p-4">
+      <div class="flex flex-wrap gap-3">
+        <input id="filter-search" class="input w-64" placeholder="Search code or question text">
+        <select id="filter-aircraft" class="input w-44"></select>
+        <select id="filter-ata" class="input w-44"></select>
+        <select id="filter-status" class="input w-44">
+          <option value="">All statuses</option>
+          <option value="draft">Draft</option>
+          <option value="needs_revision">Needs revision</option>
+          <option value="approved">Approved</option>
+          <option value="retired">Retired</option>
+        </select>
+        <select id="filter-examiner" class="input w-44" hidden></select>
+      </div>
+      <!-- Level segmented buttons -->
+      <div id="level-buttons" class="flex gap-1">
+        <button class="btn-sm rounded-md border px-3" data-level="">All levels</button>
+        <button class="btn-sm rounded-md border px-3" data-level="1">Level 1 (Easy)</button>
+        <button class="btn-sm rounded-md border px-3" data-level="2">Level 2 (Medium)</button>
+        <button class="btn-sm rounded-md border px-3" data-level="3">Level 3 (Hard)</button>
+      </div>
+    </section>
+
+    <p id="message" hidden></p>
+
+    <!-- Question cards -->
+    <section id="question-cards" class="space-y-3"></section>
+
+    <div class="flex items-center gap-3 text-sm text-gray-600">
+      <button id="prev-page" class="btn-secondary btn-sm">Previous</button>
+      <span id="page-info"></span>
+      <button id="next-page" class="btn-secondary btn-sm">Next</button>
+    </div>
+  </main>
+
+  <!-- ================= Question form (modal) ================= -->
+  <div id="question-modal" class="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-black/40 p-4" hidden>
+    <form id="question-form" class="card my-8 w-full max-w-3xl space-y-4">
+      <div class="flex items-center">
+        <h2 id="modal-title" class="text-lg font-semibold text-gray-900">New Question</h2>
+        <button type="button" id="modal-close" class="btn-secondary btn-sm ml-auto">Close</button>
+      </div>
+      <p id="modal-note" class="alert-error" hidden></p>
+
+      <div>
+        <label for="code" class="label">Question Code</label>
+        <input id="code" class="input w-72" maxlength="50" required placeholder="e.g. A330-21-1-001">
+        <p id="code-hint" class="mt-1 text-xs text-gray-500">Required and must be unique.</p>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div><label for="aircraft_type" class="label">Aircraft Type</label><select id="aircraft_type" class="input" required></select></div>
+        <div><label for="ata_chapter" class="label">ATA Chapter</label><select id="ata_chapter" class="input" required></select></div>
+        <div><label for="level" class="label">Level</label><select id="level" class="input" required></select></div>
+      </div>
+      <div>
+        <label for="question_text" class="label">Question</label>
+        <textarea id="question_text" class="input" rows="4" required></textarea>
+      </div>
+      <div>
+        <label for="reference" class="label">Reference (optional)</label>
+        <input id="reference" class="input" placeholder="e.g. AMM 21-51-00">
+        <p class="mt-1 text-xs text-gray-500">Source of the question. Never shown to students.</p>
+      </div>
+      <div>
+        <label for="option_count" class="label">Number of options</label>
+        <select id="option_count" class="input w-32"><option value="3">3</option><option value="4">4</option></select>
+      </div>
+      <div class="space-y-2">
+        <p class="label">Options (select the correct answer)</p>
+        <div class="flex items-center gap-2" data-option="A"><input type="radio" name="correct_answer" value="A" required><span class="w-5 font-semibold">A</span><input id="option-A" class="input"></div>
+        <div class="flex items-center gap-2" data-option="B"><input type="radio" name="correct_answer" value="B"><span class="w-5 font-semibold">B</span><input id="option-B" class="input"></div>
+        <div class="flex items-center gap-2" data-option="C"><input type="radio" name="correct_answer" value="C"><span class="w-5 font-semibold">C</span><input id="option-C" class="input"></div>
+        <div class="flex items-center gap-2" data-option="D" hidden><input type="radio" name="correct_answer" value="D"><span class="w-5 font-semibold">D</span><input id="option-D" class="input"></div>
+      </div>
+      <div>
+        <label for="image" class="label">Image (optional, JPEG/PNG/WEBP, max 3 MB)</label>
+        <div id="current-image" class="mb-2" hidden>
+          <img id="current-image-preview" class="h-40 w-full rounded border bg-gray-50 object-contain" alt="Current image">
+          <label id="remove-image-label" class="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" id="remove-image"> Remove current image</label>
+        </div>
+        <input id="image" type="file" accept="image/jpeg,image/png,image/webp" class="text-sm">
+      </div>
+      <p id="modal-message" hidden></p>
+      <div class="flex gap-2">
+        <button type="submit" class="btn-primary">Save</button>
+        <button type="button" id="modal-cancel" class="btn-secondary">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/question-bank.js"></script>
+</body>
+</html>

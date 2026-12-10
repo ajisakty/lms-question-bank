@@ -10,7 +10,7 @@ import random
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Response
-from sqlmodel import Session, SQLModel, func, select
+from sqlmodel import Session, SQLModel, col, func, select
 
 from .. import config
 from ..auth import require_role
@@ -18,6 +18,7 @@ from ..db import get_session
 from ..errors import AppError
 from ..models import (
     Account,
+    AircraftType,
     Answer,
     ExamBlueprint,
     ExamSession,
@@ -32,7 +33,8 @@ from ..models import (
     SubmitType,
     utcnow,
 )
-from .blueprints import get_details
+from .blueprints import get_details, rule_label
+from .master import require_active_master
 
 router = APIRouter(
     prefix="/exam-sessions",
@@ -48,12 +50,21 @@ class SessionUpdate(SQLModel):
 
 
 class SessionCreate(SessionUpdate):
-    blueprint_id: int
+    blueprint_id: int | None = None   # empty = pick the questions manually
+    aircraft_type: str | None = None  # required when there is no blueprint (otherwise taken from the blueprint)
+
+
+class QuestionSelection(SQLModel):
+    question_ids: list[int]
+
+
+class ReplaceRequest(SQLModel):
+    new_question_id: int | None = None  # empty = pick a random replacement
 
 
 class SessionOut(SQLModel):
     id: int
-    blueprint_id: int
+    blueprint_id: int | None
     blueprint_name: str
     aircraft_type: str
     title: str
@@ -73,7 +84,7 @@ class SessionQuestionOut(SQLModel):
     question_id: int
     code: str
     ata_chapter: str
-    level: str
+    level: int
     option_count: int
     question_text: str
 
@@ -136,14 +147,13 @@ def clean_fields(data: SessionUpdate) -> dict:
 
 
 def to_out(session: Session, exam: ExamSession) -> SessionOut:
-    blueprint = session.get(ExamBlueprint, exam.blueprint_id)
+    blueprint = session.get(ExamBlueprint, exam.blueprint_id) if exam.blueprint_id else None
     participants = session.exec(
         select(func.count()).select_from(ParticipantSession).where(ParticipantSession.session_id == exam.id)
     ).one()
     return SessionOut(
         **exam.model_dump(),
         blueprint_name=blueprint.name if blueprint else "",
-        aircraft_type=blueprint.aircraft_type if blueprint else "",
         participant_count=participants,
     )
 
@@ -247,6 +257,49 @@ def get_participant(session: Session, exam: ExamSession, participant_id: int) ->
     return participant
 
 
+def question_brief(q: Question) -> SessionQuestionOut:
+    return SessionQuestionOut(
+        question_id=q.id, code=q.code, ata_chapter=q.ata_chapter, level=q.level,
+        option_count=q.option_count, question_text=q.question_text,
+    )
+
+
+def save_session_questions(session: Session, exam: ExamSession, picked: list[tuple[int, str]]) -> None:
+    """Replace all questions of a session. picked = [(question_id, ata_chapter)]. Does NOT commit."""
+    for old in session.exec(select(SessionQuestion).where(SessionQuestion.session_id == exam.id)).all():
+        session.delete(old)
+    session.flush()
+    for question_id, ata in picked:
+        session.add(SessionQuestion(session_id=exam.id, question_id=question_id, ata_chapter=ata))
+    exam.question_count = len(picked)
+    exam.duration_seconds = len(picked) * config.SECONDS_PER_QUESTION
+    exam.generated_at = utcnow()
+    session.add(exam)
+
+
+def replacement_candidates(session: Session, exam: ExamSession, old: Question) -> list[Question]:
+    """Approved questions with the same aircraft + ATA + level that are not in the session yet."""
+    in_session = select(SessionQuestion.question_id).where(SessionQuestion.session_id == exam.id)
+    return session.exec(
+        select(Question).where(
+            Question.status == QuestionStatus.approved,
+            Question.aircraft_type == exam.aircraft_type,
+            Question.ata_chapter == old.ata_chapter,
+            Question.level == old.level,
+            col(Question.id).not_in(in_session),
+        ).order_by(Question.code)
+    ).all()
+
+
+def get_session_question(session: Session, exam: ExamSession, question_id: int) -> SessionQuestion:
+    row = session.exec(select(SessionQuestion).where(
+        SessionQuestion.session_id == exam.id, SessionQuestion.question_id == question_id,
+    )).first()
+    if row is None:
+        raise AppError("NOT_FOUND", "Question is not in this session", 404)
+    return row
+
+
 # ======================= Endpoints =======================
 
 @router.get("", response_model=list[SessionOut])
@@ -269,10 +322,15 @@ def create_session(
     session: Session = Depends(get_session),
     user: Account = Depends(require_role(Role.exam_manager)),
 ):
-    blueprint = session.get(ExamBlueprint, data.blueprint_id)
-    if blueprint is None or not blueprint.is_active:
-        raise AppError("VALIDATION_ERROR", "Choose an active blueprint", 422)
-    exam = ExamSession(**clean_fields(data), blueprint_id=blueprint.id, created_by=user.id)
+    fields = clean_fields(data)
+    if data.blueprint_id is not None:
+        blueprint = session.get(ExamBlueprint, data.blueprint_id)
+        if blueprint is None or not blueprint.is_active:
+            raise AppError("VALIDATION_ERROR", "Choose an active blueprint", 422)
+        aircraft_type = blueprint.aircraft_type
+    else:
+        aircraft_type = require_active_master(session, AircraftType, data.aircraft_type, "Aircraft type")
+    exam = ExamSession(**fields, blueprint_id=data.blueprint_id, aircraft_type=aircraft_type, created_by=user.id)
     session.add(exam)
     session.commit()
     session.refresh(exam)
@@ -309,10 +367,11 @@ def generate_questions(session_id: int, session: Session = Depends(get_session))
     """Pick random approved questions for every blueprint row. All-or-nothing."""
     exam = get_exam_session(session, session_id)
     require_draft(exam, "generate")
-    blueprint = session.get(ExamBlueprint, exam.blueprint_id)
-    details = get_details(session, blueprint.id)
+    if exam.blueprint_id is None:
+        raise AppError("VALIDATION_ERROR", "This session has no blueprint. Pick the questions manually.", 422)
+    details = get_details(session, exam.blueprint_id)
     if not details:
-        raise AppError("VALIDATION_ERROR", "The blueprint has no rows", 422)
+        raise AppError("VALIDATION_ERROR", "The blueprint has no rules", 422)
 
     picked: list[tuple[int, str]] = []  # (question_id, ata_chapter)
     shortages = []
@@ -320,18 +379,21 @@ def generate_questions(session_id: int, session: Session = Depends(get_session))
         ids = session.exec(
             select(Question.id).where(
                 Question.status == QuestionStatus.approved,
-                Question.aircraft_type == blueprint.aircraft_type,
+                Question.aircraft_type == exam.aircraft_type,
                 Question.ata_chapter == row.ata_chapter,
                 Question.level == row.level,
             )
         ).all()
         if len(ids) < row.question_count:
+            label = rule_label(row.label, row.ata_chapter, row.level)
             shortages.append({
+                "rule": label,
                 "ata_chapter": row.ata_chapter,
                 "level": row.level,
                 "needed": row.question_count,
                 "available": len(ids),
-                "message": f"ATA {row.ata_chapter} / level {row.level}: need {row.question_count}, available {len(ids)}",
+                "message": f'Not enough questions for "{label}": need {row.question_count}, available {len(ids)}.',
+
             })
         else:
             picked += [(qid, row.ata_chapter) for qid in random.sample(list(ids), row.question_count)]
@@ -339,21 +401,13 @@ def generate_questions(session_id: int, session: Session = Depends(get_session))
     if shortages:
         raise AppError(
             "VALIDATION_ERROR",
-            "Not enough approved questions. Ask the examiners to add questions for the rows below.",
+            f"{shortages[0]['message']} Ask the examiners to add questions"
+            + (f" (and {len(shortages) - 1} more rule(s) below)." if len(shortages) > 1 else "."),
             422,
             details=shortages,
         )
 
-    for old in session.exec(select(SessionQuestion).where(SessionQuestion.session_id == exam.id)).all():
-        session.delete(old)
-    session.flush()
-    for question_id, ata in picked:
-        session.add(SessionQuestion(session_id=exam.id, question_id=question_id, ata_chapter=ata))
-
-    exam.question_count = len(picked)
-    exam.duration_seconds = len(picked) * config.SECONDS_PER_QUESTION
-    exam.generated_at = utcnow()
-    session.add(exam)
+    save_session_questions(session, exam, picked)
     session.commit()
     session.refresh(exam)
     return to_out(session, exam)
@@ -368,13 +422,65 @@ def list_session_questions(session_id: int, session: Session = Depends(get_sessi
         .where(SessionQuestion.session_id == exam.id)
         .order_by(Question.ata_chapter, Question.level, Question.code)
     ).all()
-    return [
-        SessionQuestionOut(
-            question_id=q.id, code=q.code, ata_chapter=q.ata_chapter, level=q.level,
-            option_count=q.option_count, question_text=q.question_text,
-        )
-        for q in rows
-    ]
+    return [question_brief(q) for q in rows]
+
+
+@router.put("/{session_id}/questions", response_model=SessionOut)
+def pick_questions_manually(session_id: int, data: QuestionSelection, session: Session = Depends(get_session)):
+    """Manual pick: replace ALL questions of the session with the chosen ones."""
+    exam = get_exam_session(session, session_id)
+    require_draft(exam, "change the questions")
+    ids = list(dict.fromkeys(data.question_ids))
+    if not ids:
+        raise AppError("VALIDATION_ERROR", "Choose at least one question", 422)
+    picked = []
+    for question_id in ids:
+        q = session.get(Question, question_id)
+        if q is None or q.status != QuestionStatus.approved:
+            raise AppError("VALIDATION_ERROR", f"Question {question_id} is not an approved question", 422)
+        if q.aircraft_type != exam.aircraft_type:
+            raise AppError("VALIDATION_ERROR", f"Question {q.code} is not for aircraft {exam.aircraft_type}", 422)
+        picked.append((q.id, q.ata_chapter))
+    save_session_questions(session, exam, picked)
+    session.commit()
+    session.refresh(exam)
+    return to_out(session, exam)
+
+
+@router.get("/{session_id}/questions/{question_id}/candidates", response_model=list[SessionQuestionOut])
+def list_replacement_candidates(session_id: int, question_id: int, session: Session = Depends(get_session)):
+    """Questions that can replace this one (same aircraft + ATA + level, not in the session)."""
+    exam = get_exam_session(session, session_id)
+    get_session_question(session, exam, question_id)
+    return [question_brief(q) for q in replacement_candidates(session, exam, session.get(Question, question_id))]
+
+
+@router.post("/{session_id}/questions/{question_id}/replace", response_model=list[SessionQuestionOut])
+def replace_question(session_id: int, question_id: int, data: ReplaceRequest, session: Session = Depends(get_session)):
+    """Swap one question: a random one (Reshuffle) or a chosen one (Pick). Returns the new question list."""
+    exam = get_exam_session(session, session_id)
+    require_draft(exam, "change the questions")
+    row = get_session_question(session, exam, question_id)
+    old = session.get(Question, question_id)
+    candidates = replacement_candidates(session, exam, old)
+
+    if data.new_question_id is None:
+        if not candidates:
+            raise AppError(
+                "VALIDATION_ERROR",
+                f"No other approved question for ATA {old.ata_chapter} · Level {old.level}. Ask the examiners to add questions.",
+                422,
+            )
+        new = random.choice(candidates)
+    else:
+        new = next((q for q in candidates if q.id == data.new_question_id), None)
+        if new is None:
+            raise AppError("VALIDATION_ERROR", "Choose an approved question with the same ATA and level that is not in the session yet", 422)
+
+    row.question_id = new.id
+    session.add(row)
+    session.commit()
+    return list_session_questions(session_id, session)
 
 
 @router.get("/{session_id}/instructions", response_model=InstructionsOut)

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exam Generator — LMS Question Bank</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<!-- /manager/generator.html            -> new exam
+     /manager/generator.html?session=5  -> continue editing the questions of draft session 5 -->
+<body class="min-h-screen bg-gray-100">
+  <header class="bg-blue-900 text-white">
+    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
+      <span class="mr-4 font-semibold">LMS Question Bank</span>
+      <nav id="nav-links" class="flex gap-1"></nav>
+      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
+      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <div class="flex items-center gap-2">
+      <h1 class="text-2xl font-semibold text-gray-900">Exam Generator</h1>
+      <span id="session-badge" class="text-sm text-gray-500"></span>
+      <a href="/manager/generator.html" class="btn-secondary btn-sm ml-auto">New exam</a>
+    </div>
+    <p id="message" hidden></p>
+
+    <!-- 1. Exam data -->
+    <section class="card space-y-3">
+      <h2 class="font-semibold text-gray-800">1. Exam data</h2>
+      <div class="flex flex-wrap gap-3">
+        <div class="w-80"><label for="title" class="label">Title</label><input id="title" class="input" placeholder="e.g. AIRBUS 330 CATEGORY A + C"></div>
+        <div class="w-32"><label for="exam_number" class="label">Examination No.</label><input id="exam_number" class="input" placeholder="e.g. 7"></div>
+        <div class="w-56"><label for="course_code" class="label">Course Code</label><input id="course_code" class="input" placeholder="e.g. JCT-0235207R"></div>
+      </div>
+    </section>
+
+    <!-- 2. Mode -->
+    <section class="card space-y-4">
+      <h2 class="font-semibold text-gray-800">2. Choose the questions</h2>
+      <div id="mode-buttons" class="flex gap-2">
+        <button class="btn-secondary" data-mode="rules">Rule-based (random)</button>
+        <button class="btn-secondary" data-mode="manual">Manual pick</button>
+      </div>
+
+      <div class="w-56">
+        <label for="aircraft_type" class="label">Aircraft Type (one per exam)</label>
+        <select id="aircraft_type" class="input"></select>
+      </div>
+
+      <!-- 2a. Rule builder -->
+      <div id="rules-panel" class="space-y-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="w-72">
+            <label for="blueprint_id" class="label">Blueprint (saved rules)</label>
+            <select id="blueprint_id" class="input"></select>
+          </div>
+          <div class="w-72">
+            <label for="blueprint_name" class="label">Blueprint name</label>
+            <input id="blueprint_name" class="input" placeholder="e.g. A330 Cat A+C">
+          </div>
+        </div>
+        <table class="table">
+          <thead><tr><th>Rule label (optional)</th><th>ATA Chapter</th><th>Level</th><th>Questions</th><th>Stock (available / needed)</th><th></th></tr></thead>
+          <tbody id="rule-rows"></tbody>
+        </table>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" id="add-rule" class="btn-secondary btn-sm">+ Add rule</button>
+          <span id="rules-total" class="text-sm text-gray-600"></span>
+          <button type="button" id="generate-btn" class="btn-primary ml-auto">Save blueprint &amp; Generate</button>
+        </div>
+      </div>
+
+      <!-- 2b. Manual pick -->
+      <div id="manual-panel" class="space-y-3" hidden>
+        <p class="text-sm text-gray-600">Choose approved questions of the selected aircraft yourself. This replaces all questions of the exam.</p>
+        <button type="button" id="manual-btn" class="btn-primary">Choose questions…</button>
+      </div>
+    </section>
+
+    <!-- 3. Preview -->
+    <section id="preview-section" class="card space-y-3" hidden>
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="font-semibold text-gray-800">3. Preview <span id="preview-count" class="text-gray-500"></span></h2>
+        <a id="session-link" class="btn-primary ml-auto">Continue: participants &amp; open →</a>
+      </div>
+      <p class="text-sm text-gray-500">Each student gets these questions in their own order (ATA groups and questions inside each ATA are shuffled).</p>
+      <div id="preview-groups" class="space-y-4"></div>
+    </section>
+  </main>
+
+  <!-- Template for one rule row -->
+  <template id="rule-row-template">
+    <tr>
+      <td><input class="input" data-field="label" placeholder="ATA · Level"></td>
+      <td><select class="input" data-field="ata_chapter"></select></td>
+      <td><select class="input" data-field="level"></select></td>
+      <td><input type="number" min="1" value="1" class="input w-24" data-field="question_count"></td>
+      <td data-field="stock" class="whitespace-nowrap text-sm">-</td>
+      <td class="text-right"><button type="button" class="btn-danger btn-sm" data-action="remove-rule">Remove</button></td>
+    </tr>
+  </template>
+
+  <!-- ================= Question picker (modal) ================= -->
+  <div id="picker-modal" class="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-black/40 p-4" hidden>
+    <div class="card my-8 w-full max-w-4xl space-y-3">
+      <div class="flex items-center">
+        <h2 id="picker-title" class="text-lg font-semibold text-gray-900">Choose questions</h2>
+        <button type="button" id="picker-close" class="btn-secondary btn-sm ml-auto">Close</button>
+      </div>
+      <div id="picker-filters" class="flex flex-wrap gap-2">
+        <input id="picker-search" class="input w-64" placeholder="Search code or text">
+        <select id="picker-ata" class="input w-44"></select>
+        <select id="picker-level" class="input w-44"></select>
+        <button type="button" id="picker-select-all" class="btn-secondary btn-sm">Select all shown</button>
+      </div>
+      <div id="picker-list" class="max-h-[60vh] space-y-1 overflow-y-auto rounded border border-gray-200 p-2 text-sm"></div>
+      <p id="picker-message" hidden></p>
+      <div class="flex items-center gap-2">
+        <span id="picker-count" class="text-sm text-gray-600"></span>
+        <button type="button" id="picker-confirm" class="btn-primary ml-auto">Use selected</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/generator.js"></script>
+</body>
+</html>

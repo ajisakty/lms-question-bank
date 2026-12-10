@@ -35,8 +35,8 @@ async function api(method, url, body) {
 
 /** Start page of each role. */
 function homePageFor(role) {
-  if (role === "exam_manager") return "/manager/review.html";
-  if (role === "examiner") return "/examiner/questions.html";
+  if (role === "exam_manager") return "/question-bank.html";
+  if (role === "examiner") return "/question-bank.html";
   if (role === "student") return "/student/exams.html";
   return "/login.html";
 }
@@ -44,13 +44,18 @@ function homePageFor(role) {
 /** Menu links per role, shown in <nav id="nav-links"> */
 const NAV_LINKS = {
   exam_manager: [
-    ["Review", "/manager/review.html"],
-    ["Blueprints", "/manager/blueprints.html"],
+    ["Question Bank", "/question-bank.html"],
+    ["Excel", "/excel.html"],
+    ["Exam Generator", "/manager/generator.html"],
     ["Exam Sessions", "/manager/exam-sessions.html"],
+    ["Blueprints", "/manager/blueprints.html"],
     ["Accounts", "/manager/accounts.html"],
     ["Master Data", "/manager/master-data.html"],
   ],
-  examiner: [["My Questions", "/examiner/questions.html"]],
+  examiner: [
+    ["Question Bank", "/question-bank.html"],
+    ["Excel", "/excel.html"],
+  ],
   student: [["My Exams", "/student/exams.html"]],
 };
 
@@ -147,4 +152,18 @@ function formatSeconds(seconds) {
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
   return `${minutes} min${rest ? ` ${rest} s` : ""}`;
+}
+
+/** Question levels are fixed (not master data). */
+const LEVELS = { 1: "Easy", 2: "Medium", 3: "Hard" };
+
+/** "Level 2 (Medium)" */
+function levelLabel(level) {
+  return `Level ${level} (${LEVELS[level] || "?"})`;
+}
+
+/** Fill a <select> with the 3 levels. firstOption = label for an empty choice (optional). */
+function fillLevelSelect(select, firstOption) {
+  select.innerHTML = (firstOption ? `<option value="">${escapeHtml(firstOption)}</option>` : "") +
+    Object.entries(LEVELS).map(([value, name]) => `<option value="${value}">${value} — ${name}</option>`).join("");
 }

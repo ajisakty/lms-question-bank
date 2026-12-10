@@ -23,11 +23,11 @@ from ..models import (
     Account,
     AircraftType,
     AtaChapter,
-    Level,
     LogAction,
     Question,
     QuestionSource,
     QuestionStatus,
+    LEVELS,
     Role,
     utcnow,
 )
@@ -38,8 +38,9 @@ router = APIRouter(prefix="/questions", tags=["questions (excel)"])
 SHEET_NAME = "Questions"
 COLUMNS = [
     "code", "aircraft_type", "ata_chapter", "level", "question_text",
-    "option_a", "option_b", "option_c", "option_d", "correct_answer",
+    "option_a", "option_b", "option_c", "option_d", "correct_answer", "reference",
 ]
+OPTIONAL_COLUMNS = {"reference"}  # files without this column can still be imported
 EXPORT_EXTRA_COLUMNS = ["status", "image", "created_by", "approved_at"]  # ignored by import
 MAX_IMPORT_BYTES = 10 * 1024 * 1024
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -49,9 +50,11 @@ INSTRUCTIONS = [
     "",
     "1. Fill the 'Questions' sheet: one question per row. Do not rename or remove the header row.",
     "2. code: required, unique (max 50 characters). Must not be used by another question that is not retired.",
-    "3. aircraft_type, ata_chapter, level: must be an ACTIVE code from the 'Master Data' sheet.",
+    "3. aircraft_type, ata_chapter: must be an ACTIVE code from the 'Master Data' sheet.",
+    "   level: 1 (Easy), 2 (Medium) or 3 (Hard).",
     "4. option_a, option_b, option_c: required. option_d: optional (leave empty for 3 options).",
     "5. correct_answer: A, B, C or D (D only if option_d is filled).",
+    "   reference: optional source of the question, e.g. AMM 21-51-00 (never shown to students).",
     "6. Images cannot be imported. Upload them per question after the import.",
     "7. If any row has an error, NOTHING is imported. Fix the rows listed in the error message and import again.",
     "8. Import by an Exam Manager -> questions are APPROVED. Import by an Examiner -> questions are DRAFT (need review).",
@@ -101,7 +104,7 @@ def new_questions_sheet(workbook: Workbook, columns: list[str]):
     sheet = workbook.active
     sheet.title = SHEET_NAME
     add_row(sheet, columns, bold=True)
-    set_widths(sheet, {"A": 18, "B": 14, "C": 12, "D": 10, "E": 60, "F": 30, "G": 30, "H": 30, "I": 30, "J": 15})
+    set_widths(sheet, {"A": 18, "B": 14, "C": 12, "D": 10, "E": 60, "F": 30, "G": 30, "H": 30, "I": 30, "J": 15, "K": 25})
     sheet.freeze_panes = "A2"
     return sheet
 
@@ -124,13 +127,16 @@ def download_template(
     master = workbook.create_sheet("Master Data")
     add_row(master, ["aircraft_type", "name", "", "ata_chapter", "name", "", "level", "name"], bold=True)
     lists = [
-        session.exec(select(table).where(table.is_active == True).order_by(table.code)).all()  # noqa: E712
-        for table in (AircraftType, AtaChapter, Level)
+        [(m.code, m.name) for m in session.exec(
+            select(table).where(table.is_active == True).order_by(table.code)  # noqa: E712
+        ).all()]
+        for table in (AircraftType, AtaChapter)
     ]
+    lists.append([(str(number), name) for number, name in LEVELS.items()])  # fixed levels
     for i in range(max((len(items) for items in lists), default=0)):
         row = []
         for items in lists:
-            row += [items[i].code, items[i].name, ""] if i < len(items) else ["", "", ""]
+            row += [items[i][0], items[i][1], ""] if i < len(items) else ["", "", ""]
         add_row(master, row[:-1])
     set_widths(master, {"A": 15, "B": 25, "D": 15, "E": 25, "G": 15, "H": 25})
 
@@ -157,10 +163,10 @@ async def import_questions(
         raise AppError("VALIDATION_ERROR", "The file is empty", 422)
 
     header = [cell_text(value).lower() for value in rows[0]]
-    missing = [name for name in COLUMNS if name not in header]
+    missing = [name for name in COLUMNS if name not in header and name not in OPTIONAL_COLUMNS]
     if missing:
         raise AppError("VALIDATION_ERROR", f"Missing columns: {', '.join(missing)}. Use the import template.", 422)
-    position = {name: header.index(name) for name in COLUMNS}
+    position = {name: header.index(name) for name in COLUMNS if name in header}
 
     # 1. Check every row first
     prepared: list[dict] = []
@@ -170,6 +176,7 @@ async def import_questions(
         values = {name: cell_text(row[i]) if i < len(row) else "" for name, i in position.items()}
         if not any(values.values()):
             continue  # skip empty rows
+        values.setdefault("reference", "")
 
         options = {"A": values["option_a"], "B": values["option_b"], "C": values["option_c"]}
         if values["option_d"]:
@@ -182,7 +189,8 @@ async def import_questions(
                 correct_answer=values["correct_answer"],
                 aircraft_type=values["aircraft_type"],
                 ata_chapter=values["ata_chapter"],
-                level=values["level"],
+                level=int(values["level"]) if values["level"].isdigit() else 0,  # checked by clean_input
+                reference=values["reference"],
             ))
             code = cleaned["code"]
             if code in code_rows:
@@ -232,7 +240,7 @@ def export_questions(
     status: QuestionStatus | None = None,
     aircraft_type: str | None = None,
     ata_chapter: str | None = None,
-    level: str | None = None,
+    level: int | None = None,
     created_by: int | None = None,
     search: str | None = None,
     session: Session = Depends(get_session),
@@ -240,7 +248,7 @@ def export_questions(
 ):
     workbook = Workbook()
     sheet = new_questions_sheet(workbook, COLUMNS + EXPORT_EXTRA_COLUMNS)
-    set_widths(sheet, {"K": 15, "L": 45, "M": 25, "N": 22})
+    set_widths(sheet, {"K": 25, "L": 15, "M": 45, "N": 25, "O": 22})
 
     names: dict[int, str] = {}
     query = filtered_query(user, status, aircraft_type, ata_chapter, level, created_by, search)
@@ -252,6 +260,7 @@ def export_questions(
             q.code, q.aircraft_type, q.ata_chapter, q.level, q.question_text,
             q.options.get("A", ""), q.options.get("B", ""), q.options.get("C", ""), q.options.get("D", ""),
             q.correct_answer,
+            q.reference or "",
             q.status.value,
             q.image or "",
             names[q.created_by],

@@ -1,9 +1,10 @@
-"""Master data: aircraft types, ATA chapters, levels.
+"""Master data: aircraft types and ATA chapters.
+
+Question levels are NOT master data: they are fixed (1 Easy, 2 Medium, 3 Hard, see models.LEVELS).
 
 All three tables have the same structure, so one set of endpoints handles them:
     /api/master/aircraft-types
     /api/master/ata-chapters
-    /api/master/levels
 """
 
 import re
@@ -14,14 +15,13 @@ from sqlmodel import Session, SQLModel, select
 from ..auth import get_current_user, require_role
 from ..db import get_session
 from ..errors import AppError
-from ..models import Account, AircraftType, AtaChapter, Level, Role
+from ..models import LEVELS, Account, AircraftType, AtaChapter, Role
 
 router = APIRouter(prefix="/master", tags=["master data"])
 
 MASTER_TABLES = {
     "aircraft-types": AircraftType,
     "ata-chapters": AtaChapter,
-    "levels": Level,
 }
 
 # Uppercase letters, digits, "_" and "-" only.
@@ -124,3 +124,14 @@ def require_active_master(session: Session, table, code: str, label: str) -> str
     if item is None or not item.is_active:
         raise AppError("VALIDATION_ERROR", f"{label} '{code}' is not available", 422)
     return code
+
+
+def require_level(value) -> int:
+    """Level must be 1, 2 or 3. Returns it as int, otherwise raises VALIDATION_ERROR."""
+    try:
+        level = int(value)
+    except (TypeError, ValueError):
+        level = 0
+    if level not in LEVELS:
+        raise AppError("VALIDATION_ERROR", "Level must be 1 (Easy), 2 (Medium) or 3 (Hard)", 422)
+    return level

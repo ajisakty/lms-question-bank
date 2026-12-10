@@ -31,9 +31,10 @@ To stop the server, close the window (or press `Ctrl+C`).
 
 ### First steps in the application
 1. Log in as Exam Manager (ID number + password).
-2. **Master Data**: add aircraft types, ATA chapters and levels.
+2. **Master Data**: add aircraft types and ATA chapters (levels are fixed: 1 Easy, 2 Medium, 3 Hard).
 3. **Accounts**: add the examiners (they log in with their ID number only).
-4. Optional — migrate existing questions: **Review → Download Import Template**, fill it, then **Import Excel**.
+4. Optional — migrate existing questions: **Excel → Download Import Template**, fill it, then **Import Excel** (as Exam Manager the questions are approved immediately).
+5. Make an exam: **Exam Generator** → rules (or manual pick) → Generate → **Continue: participants & open**.
 
 ### Data & backup
 All data is in the `storage\` folder next to `lms-server.exe`:

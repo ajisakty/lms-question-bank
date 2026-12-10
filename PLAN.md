@@ -10,7 +10,7 @@
 3. Kalau lulus, centang `[x]`. Kalau ada yang tidak jelas, **tanya user**, jangan menebak.
 4. Prinsip: **pilih cara paling sederhana yang berfungsi.** Jangan tambah library, layer, atau fitur yang tidak diminta.
 
-**Fase 1 selesai. Fase aktif: Fase 2 — Ujian & Student** (lihat checklist Fase 2 di bawah).
+**Fase 1, 2 dan 2.5 selesai.** Berikutnya: uji coba di LAN dan integrasi UI dari Google Stitch.
 
 ---
 
@@ -100,12 +100,14 @@ Catatan:
 | Halaman | Untuk |
 |---|---|
 | `login.html` | semua |
-| `examiner/questions.html` | list soal milik sendiri |
-| `examiner/question-form.html` | tambah / edit / buat versi baru |
-| `manager/review.html` | list semua soal (default filter `draft`) |
+| `question-bank.html` | dashboard + daftar soal (kartu) + modal tambah/edit/duplikat/versi baru. Examiner: soal sendiri, Exam Manager: semua soal (review) |
 | `question-detail.html` | detail + gambar + riwayat + tombol aksi sesuai role |
-| `manager/accounts.html` | kelola akun Examiner |
-| `manager/master-data.html` | kelola Aircraft Type, ATA Chapter, Level |
+| `excel.html` | template, import, export soal |
+| `manager/generator.html` | Exam Generator: rule builder + stok live / pilih manual, preview, Reshuffle/Pick |
+| `manager/exam-sessions.html`, `manager/exam-session.html` | daftar sesi, peserta, open/close, hasil |
+| `manager/blueprints.html` | kelola blueprint (aturan tersimpan) |
+| `manager/accounts.html`, `manager/master-data.html` | akun (examiner/student), master data aircraft & ATA |
+| `student/exams.html`, `prepare.html`, `exam.html`, `finished.html` | alur ujian student |
 
 ### Prioritas saat ini: API dulu, UI seadanya
 UI final akan dibuat user dengan **Google Stitch**. Sampai itu siap:
@@ -322,6 +324,36 @@ Semua di bawah `/api`. Aturan lengkap: `AGENT.md` bagian "Fase 2 — Ujian".
 - [x] Halaman hasil per sesi + export Excel
 - [x] Analisis per soal (% benar)
 - [x] Test: skor & PASS/REMEDIAL (contoh 32 soal: 24 benar = PASS 75, 23 benar = REMEDIAL 71)
+
+## Fase 2.5 — Penyesuaian dari aplikasi referensi (selesai)
+
+Keputusan user (Des 2026) setelah membandingkan dengan aplikasi referensi `bank-soal-&-generator-ujian` (HANYA referensi fitur, jangan salin kode). Detail aturan: `AGENT.md` (tabel `question`, bagian Fase 2 "Blueprint", "Exam session", "Susunan tampilan").
+
+> ⚠️ Struktur database berubah (`question.level` jadi angka, tabel master `level` dihapus, kolom baru). Tidak ada migration tool: hapus `storage/lms.db` lalu `init-db` ulang (database user masih kosong).
+
+### 2.5.1 Soal: level tetap + reference
+- [x] `question.level` → int 1/2/3 (Easy/Medium/Hard); hapus master `level` (model, API `/master/levels`, halaman Master Data)
+- [x] Kolom baru `question.reference` (opsional, referensi sumber soal) di form, detail, import/export Excel; tidak pernah dikirim ke student
+- [x] Blueprint & generate memakai level 1/2/3
+- [x] Test disesuaikan + test reference tidak bocor ke student
+
+### 2.5.2 Generate seperti referensi
+- [x] `blueprint_detail.label` (opsional, default `ATA 21 · Level 2`)
+- [x] Endpoint cek stok live untuk daftar aturan (sebelum disimpan): `POST /api/blueprints/stock-check`
+- [x] Pesan stok kurang per aturan (gaya referensi)
+- [x] `exam_session.aircraft_type` + `blueprint_id` nullable
+- [x] Ganti satu soal (draft): `POST /api/exam-sessions/{id}/questions/{question_id}/replace` `{ new_question_id? }` — kosong = acak
+- [x] Kandidat pengganti: `GET /api/exam-sessions/{id}/questions/{question_id}/candidates`
+- [x] Pilih semua soal manual: `PUT /api/exam-sessions/{id}/questions` `{ question_ids }`
+- [x] Test: replace acak/manual tetap cocok aircraft+ATA+level & tidak dobel, manual pick hanya approved & aircraft sesi, terkunci setelah open
+
+### 2.5.3 Susunan tampilan seperti referensi (gaya tetap sederhana)
+- [x] Statistik soal: `GET /api/questions/stats` (total, per level, per status, per ATA — ikut filter & hak akses)
+- [x] Halaman **Question Bank** (kartu statistik, filter, kartu soal, reference toggle, aksi per role) + **modal** tambah/edit/duplikat — menggantikan `examiner/questions.html`, `question-form.html`, `manager/review.html`
+- [x] Halaman **Excel Import/Export** tersendiri
+- [x] Halaman **Exam Generator** (mode rule-based / manual, rule builder + stok live, data sesi, preview + Reshuffle/Pick per soal)
+- [x] Menu disesuaikan; halaman detail soal & detail sesi tetap
+- [x] Simulasi browser (Playwright + Edge) diperbarui & lulus
 
 ## Fase 3 — LMS Penuh (belum dibahas)
 

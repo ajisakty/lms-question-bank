@@ -3,7 +3,7 @@ import io
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from backend.app.models import Account, AircraftType, AtaChapter, Level, Role
+from backend.app.models import Account, AircraftType, AtaChapter, Role
 from backend.app.routers.question_excel import COLUMNS
 
 from .conftest import MANAGER_PASSWORD, login
@@ -18,7 +18,6 @@ def master_data(session):
         AtaChapter(code="20", name="Standard Practices"),
         AtaChapter(code="21", name="Air Conditioning"),
         AtaChapter(code="OLD", name="Old", is_active=False),
-        Level(code="1", name="Level 1"),
     ])
     session.commit()
 
@@ -27,7 +26,7 @@ def row(code="A330-20-1-001", **changes):
     values = {
         "code": code, "aircraft_type": "A330", "ata_chapter": 20, "level": 1,  # numbers, like real Excel cells
         "question_text": "Question text", "option_a": "Alpha", "option_b": "Bravo",
-        "option_c": "Charlie", "option_d": None, "correct_answer": "b",
+        "option_c": "Charlie", "option_d": None, "correct_answer": "b", "reference": None,
     }
     values.update(changes)
     return [values[name] for name in COLUMNS]
@@ -84,7 +83,7 @@ def test_examiner_import_creates_drafts(examiner_client):
     first = next(q for q in items if q["code"] == "A330-20-1-001")
     assert first["status"] == "draft"
     assert first["source"] == "imported"
-    assert first["ata_chapter"] == "20" and first["level"] == "1"
+    assert first["ata_chapter"] == "20" and first["level"] == 1
     assert first["correct_answer"] == "B"
     assert first["option_count"] == 3
     second = next(q for q in items if q["code"] == "A330-21-1-001")
@@ -176,3 +175,27 @@ def test_manager_exports_everything(client, examiner, manager):
     do_import(client, make_xlsx([row("M-1")]))
     sheet = read_xlsx(client.get("/api/questions/export"))["Questions"]
     assert sheet.max_row == 3
+
+
+def test_import_level_and_reference(examiner_client):
+    bad = do_import(examiner_client, make_xlsx([row("L4", level=4), row("LX", level="Hard")]))
+    assert bad.status_code == 422
+    assert [d["row"] for d in bad.json()["details"]] == [2, 3]
+
+    good = do_import(examiner_client, make_xlsx([row("REF-1", reference="AMM 21-51-00"), row("REF-2", level=3)]))
+    assert good.status_code == 200, good.text
+    items = {q["code"]: q for q in examiner_client.get("/api/questions").json()["items"]}
+    assert items["REF-1"]["reference"] == "AMM 21-51-00"
+    assert items["REF-2"]["level"] == 3 and items["REF-2"]["reference"] is None
+
+    sheet = read_xlsx(examiner_client.get("/api/questions/export"))["Questions"]
+    header = [c.value for c in sheet[1]]
+    ref_col = header.index("reference") + 1
+    exported = {sheet.cell(row=r, column=1).value: sheet.cell(row=r, column=ref_col).value for r in range(2, sheet.max_row + 1)}
+    assert exported["REF-1"] == "AMM 21-51-00"
+
+
+def test_import_without_reference_column(examiner_client):
+    header = [c for c in COLUMNS if c != "reference"]
+    content = make_xlsx([row("OLD-1")[:-1]], header=header)  # old template without "reference"
+    assert do_import(examiner_client, content).json() == {"imported": 1, "status": "draft"}

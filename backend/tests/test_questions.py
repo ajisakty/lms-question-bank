@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 
 from backend.app import config
-from backend.app.models import Account, AircraftType, AtaChapter, Level, Role
+from backend.app.models import Account, AircraftType, AtaChapter, Role
 
 from .conftest import MANAGER_PASSWORD, login
 
@@ -19,7 +19,6 @@ def master_data(session):
         AircraftType(code="B737", name="Boeing 737"),
         AtaChapter(code="21", name="Air Conditioning"),
         AtaChapter(code="OLD", name="Old chapter", is_active=False),
-        Level(code="B1", name="Category B1"),
     ])
     session.commit()
 
@@ -44,7 +43,7 @@ def payload(**changes):
         "correct_answer": "A",
         "aircraft_type": "A320",
         "ata_chapter": "21",
-        "level": "B1",
+        "level": 1,
     }
     data.update(changes)
     return data
@@ -407,3 +406,46 @@ def test_upload_on_needs_revision_returns_to_draft(client, examiner, manager):
     client.put(f"/api/questions/{q['id']}/request-revision", json={"revision_note": "add picture"})
     as_examiner(client, examiner)
     assert upload(client, q["id"], png_bytes()).json()["status"] == "draft"
+
+
+# ---------- level (fixed 1/2/3) & reference ----------
+
+@pytest.mark.parametrize("level", [0, 4, -1])
+def test_level_must_be_1_to_3(examiner_client, level):
+    response = examiner_client.post("/api/questions", json=payload(level=level))
+    assert response.status_code == 422
+    assert "Level must be 1 (Easy), 2 (Medium) or 3 (Hard)" in response.json()["message"]
+
+
+def test_level_filter(examiner_client):
+    create(examiner_client, level=1)
+    create(examiner_client, level=3)
+    assert examiner_client.get("/api/questions?level=3").json()["total"] == 1
+
+
+def test_reference_saved_and_optional(examiner_client):
+    with_ref = create(examiner_client, reference="  AMM 21-51-00  ")
+    assert with_ref["reference"] == "AMM 21-51-00"
+    assert create(examiner_client)["reference"] is None
+    assert create(examiner_client, reference="   ")["reference"] is None
+    edited = examiner_client.put(f"/api/questions/{with_ref['id']}", json=payload(code=with_ref["code"], reference="TM Chapter 3"))
+    assert edited.json()["reference"] == "TM Chapter 3"
+
+
+def test_question_stats(client, examiner, other_examiner, manager):
+    as_examiner(client, examiner)
+    create(client, level=1)
+    create(client, level=3, ata_chapter="21")
+    as_examiner(client, other_examiner)
+    create(client, level=2)
+
+    as_examiner(client, examiner)
+    mine = client.get("/api/questions/stats").json()  # examiners: own questions only
+    assert mine == {"total": 2, "by_level": {"1": 1, "2": 0, "3": 1},
+                    "by_status": {"draft": 2, "needs_revision": 0, "approved": 0, "retired": 0},
+                    "by_ata": {"21": 2}}
+
+    as_manager(client, manager)
+    everything = client.get("/api/questions/stats").json()
+    assert everything["total"] == 3 and everything["by_level"] == {"1": 1, "2": 1, "3": 1}
+    assert client.get(f"/api/questions/stats?created_by={examiner.id}").json()["total"] == 2

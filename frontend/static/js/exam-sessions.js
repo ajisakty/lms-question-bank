@@ -1,4 +1,3 @@
-const createForm = document.getElementById("create-form");
 const filterStatus = document.getElementById("filter-status");
 const rows = document.getElementById("rows");
 
@@ -17,7 +16,7 @@ async function loadSessions() {
         <td>${escapeHtml(s.title)}</td>
         <td>${escapeHtml(s.exam_number)}</td>
         <td class="font-mono">${escapeHtml(s.course_code)}</td>
-        <td>${escapeHtml(s.blueprint_name)}</td>
+        <td>${escapeHtml(s.blueprint_name || "manual pick")} (${escapeHtml(s.aircraft_type)})</td>
         <td>${s.question_count || "<em>not generated</em>"}</td>
         <td>${s.participant_count}</td>
         <td><span class="badge ${SESSION_STATUS_STYLES[s.status]}">${s.status}</span></td>
@@ -28,28 +27,10 @@ async function loadSessions() {
   }
 }
 
-createForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    const exam = await api("POST", "/exam-sessions", {
-      blueprint_id: Number(createForm.elements.blueprint_id.value),
-      title: createForm.elements.title.value,
-      exam_number: createForm.elements.exam_number.value,
-      course_code: createForm.elements.course_code.value,
-    });
-    location.href = `/manager/exam-session.html?id=${exam.id}`;
-  } catch (error) {
-    showMessage(document.getElementById("create-message"), error.message);
-  }
-});
-
 filterStatus.addEventListener("change", loadSessions);
 
 async function setup() {
   if (!(await initPage("exam_manager"))) return;
-  const blueprints = await api("GET", "/blueprints?active_only=true");
-  createForm.elements.blueprint_id.innerHTML = `<option value="">Select…</option>` +
-    blueprints.map((b) => `<option value="${b.id}">${escapeHtml(b.name)} (${b.total_questions} questions)</option>`).join("");
   loadSessions();
 }
 

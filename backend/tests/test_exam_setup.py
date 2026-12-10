@@ -4,7 +4,7 @@ import itertools
 
 import pytest
 
-from backend.app.models import AircraftType, AtaChapter, Level, Question, QuestionStatus
+from backend.app.models import AircraftType, AtaChapter, Question, QuestionStatus
 from backend.app.routers.exam_sessions import format_duration, format_marks
 
 _counter = itertools.count(1)
@@ -16,9 +16,6 @@ def master_data(session):
         AircraftType(code="A330", name="Airbus A330"),
         AtaChapter(code="20", name="Standard Practices"),
         AtaChapter(code="21", name="Air Conditioning"),
-        Level(code="1", name="Level 1"),
-        Level(code="2", name="Level 2"),
-        Level(code="4", name="Level 4"),
     ])
     session.commit()
 
@@ -44,9 +41,9 @@ BLUEPRINT = {
     "name": "A330 Cat A+C",
     "aircraft_type": "A330",
     "details": [
-        {"ata_chapter": "20", "level": "1", "question_count": 5},
-        {"ata_chapter": "20", "level": "2", "question_count": 3},
-        {"ata_chapter": "21", "level": "4", "question_count": 5},
+        {"ata_chapter": "20", "level": 1, "question_count": 5},
+        {"ata_chapter": "20", "level": 2, "question_count": 3},
+        {"ata_chapter": "21", "level": 3, "question_count": 5},
     ],
 }
 
@@ -68,11 +65,11 @@ def create_session(client, blueprint_id, **changes):
 @pytest.fixture
 def full_stock(session, examiner):
     """Enough approved questions for BLUEPRINT (+ some extra and some not usable)."""
-    add_questions(session, examiner, 6, "20", "1")
-    add_questions(session, examiner, 3, "20", "2")
-    add_questions(session, examiner, 7, "21", "4", options=4)
-    add_questions(session, examiner, 5, "20", "1", status=QuestionStatus.retired)
-    add_questions(session, examiner, 5, "20", "1", status=QuestionStatus.draft)
+    add_questions(session, examiner, 6, "20", 1)
+    add_questions(session, examiner, 3, "20", 2)
+    add_questions(session, examiner, 7, "21", 3, options=4)
+    add_questions(session, examiner, 5, "20", 1, status=QuestionStatus.retired)
+    add_questions(session, examiner, 5, "20", 1, status=QuestionStatus.draft)
 
 
 # ---------- blueprints ----------
@@ -81,7 +78,7 @@ def test_create_blueprint_shows_stock(manager_client, full_stock):
     bp = create_blueprint(manager_client)
     assert bp["total_questions"] == 13
     assert [(d["ata_chapter"], d["level"], d["question_count"], d["available"]) for d in bp["details"]] == [
-        ("20", "1", 5, 6), ("20", "2", 3, 3), ("21", "4", 5, 7),
+        ("20", 1, 5, 6), ("20", 2, 3, 3), ("21", 3, 5, 7),
     ]
 
 
@@ -89,10 +86,11 @@ def test_create_blueprint_shows_stock(manager_client, full_stock):
     {"name": " "},
     {"aircraft_type": "B737"},
     {"details": []},
-    {"details": [{"ata_chapter": "99", "level": "1", "question_count": 1}]},
-    {"details": [{"ata_chapter": "20", "level": "1", "question_count": 0}]},
-    {"details": [{"ata_chapter": "20", "level": "1", "question_count": 1},
-                 {"ata_chapter": "20", "level": "1", "question_count": 2}]},
+    {"details": [{"ata_chapter": "99", "level": 1, "question_count": 1}]},
+    {"details": [{"ata_chapter": "20", "level": 1, "question_count": 0}]},
+    {"details": [{"ata_chapter": "20", "level": 4, "question_count": 1}]},  # level must be 1-3
+    {"details": [{"ata_chapter": "20", "level": 1, "question_count": 1},
+                 {"ata_chapter": "20", "level": 1, "question_count": 2}]},
 ])
 def test_invalid_blueprint(manager_client, changes):
     response = manager_client.post("/api/blueprints", json={**BLUEPRINT, **changes})
@@ -103,7 +101,7 @@ def test_update_and_deactivate_blueprint(manager_client):
     bp = create_blueprint(manager_client)
     updated = manager_client.put(f"/api/blueprints/{bp['id']}", json={
         **BLUEPRINT, "name": "Renamed", "is_active": False,
-        "details": [{"ata_chapter": "21", "level": "4", "question_count": 2}],
+        "details": [{"ata_chapter": "21", "level": 3, "question_count": 2}],
     }).json()
     assert updated["name"] == "Renamed"
     assert updated["is_active"] is False
@@ -152,7 +150,7 @@ def test_generate(manager_client, full_stock, session):
     for q in questions:
         counts[(q["ata_chapter"], q["level"])] = counts.get((q["ata_chapter"], q["level"]), 0) + 1
         assert session.get(Question, q["question_id"]).status == QuestionStatus.approved  # never retired/draft
-    assert counts == {("20", "1"): 5, ("20", "2"): 3, ("21", "4"): 5}
+    assert counts == {("20", 1): 5, ("20", 2): 3, ("21", 3): 5}
     assert len({q["question_id"] for q in questions}) == 13  # no duplicates
 
 
@@ -165,17 +163,19 @@ def test_generate_again_replaces_questions(manager_client, full_stock):
 
 
 def test_generate_not_enough_questions(manager_client, session, examiner):
-    add_questions(session, examiner, 6, "20", "1")
-    add_questions(session, examiner, 1, "20", "2")
+    add_questions(session, examiner, 6, "20", 1)
+    add_questions(session, examiner, 1, "20", 2)
     bp = create_blueprint(manager_client)
     exam = create_session(manager_client, bp["id"])
     response = manager_client.post(f"/api/exam-sessions/{exam['id']}/generate")
     assert response.status_code == 422
-    details = response.json()["details"]
-    assert [d["message"] for d in details] == [
-        "ATA 20 / level 2: need 3, available 1",
-        "ATA 21 / level 4: need 5, available 0",
+    body = response.json()
+    assert [d["message"] for d in body["details"]] == [
+        'Not enough questions for "ATA 20 · Level 2": need 3, available 1.',
+        'Not enough questions for "ATA 21 · Level 3": need 5, available 0.',
     ]
+    assert body["message"] == ('Not enough questions for "ATA 20 · Level 2": need 3, available 1. '
+                               "Ask the examiners to add questions (and 1 more rule(s) below).")
     assert manager_client.get(f"/api/exam-sessions/{exam['id']}").json()["question_count"] == 0
 
 
@@ -207,8 +207,8 @@ def test_instructions(manager_client, full_stock, session, examiner):
 
 
 def test_instructions_three_options_only(manager_client, session, examiner):
-    add_questions(session, examiner, 2, "20", "1")
-    bp = create_blueprint(manager_client, details=[{"ata_chapter": "20", "level": "1", "question_count": 2}])
+    add_questions(session, examiner, 2, "20", 1)
+    bp = create_blueprint(manager_client, details=[{"ata_chapter": "20", "level": 1, "question_count": 2}])
     exam = create_session(manager_client, bp["id"])
     manager_client.post(f"/api/exam-sessions/{exam['id']}/generate")
     text = manager_client.get(f"/api/exam-sessions/{exam['id']}/instructions").json()["text"]

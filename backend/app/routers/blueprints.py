@@ -19,12 +19,11 @@ from ..models import (
     AtaChapter,
     BlueprintDetail,
     ExamBlueprint,
-    Level,
     Question,
     QuestionStatus,
     Role,
 )
-from .master import require_active_master
+from .master import require_active_master, require_level
 
 router = APIRouter(
     prefix="/blueprints",
@@ -34,8 +33,9 @@ router = APIRouter(
 
 
 class DetailInput(SQLModel):
+    label: str | None = None
     ata_chapter: str
-    level: str
+    level: int
     question_count: int
 
 
@@ -47,8 +47,9 @@ class BlueprintInput(SQLModel):
 
 
 class DetailOut(SQLModel):
+    label: str
     ata_chapter: str
-    level: str
+    level: int
     question_count: int
     available: int  # approved questions in the bank for this row
 
@@ -65,7 +66,7 @@ class BlueprintOut(SQLModel):
 
 # ======================= Helpers =======================
 
-def count_available(session: Session, aircraft_type: str, ata_chapter: str, level: str) -> int:
+def count_available(session: Session, aircraft_type: str, ata_chapter: str, level: int) -> int:
     """Number of approved (not retired) questions for one combination."""
     return session.exec(
         select(func.count()).select_from(Question).where(
@@ -75,6 +76,11 @@ def count_available(session: Session, aircraft_type: str, ata_chapter: str, leve
             Question.level == level,
         )
     ).one()
+
+
+def rule_label(label: str | None, ata_chapter: str, level: int) -> str:
+    """Name of a rule: the label typed by the user, or "ATA 21 · Level 2"."""
+    return label or f"ATA {ata_chapter} · Level {level}"
 
 
 def get_details(session: Session, blueprint_id: int) -> list[BlueprintDetail]:
@@ -90,6 +96,7 @@ def to_out(session: Session, blueprint: ExamBlueprint) -> BlueprintOut:
         total_questions=sum(d.question_count for d in details),
         details=[
             DetailOut(
+                label=rule_label(d.label, d.ata_chapter, d.level),
                 ata_chapter=d.ata_chapter,
                 level=d.level,
                 question_count=d.question_count,
@@ -120,13 +127,14 @@ def clean_input(session: Session, data: BlueprintInput) -> tuple[str, str, list[
     seen = set()
     for row in data.details:
         ata = require_active_master(session, AtaChapter, row.ata_chapter, "ATA chapter")
-        level = require_active_master(session, Level, row.level, "Level")
+        level = require_level(row.level)
         if row.question_count < 1:
             raise AppError("VALIDATION_ERROR", f"ATA {ata} / level {level}: number of questions must be at least 1", 422)
         if (ata, level) in seen:
             raise AppError("VALIDATION_ERROR", f"ATA {ata} / level {level} is listed twice", 422)
         seen.add((ata, level))
-        details.append(DetailInput(ata_chapter=ata, level=level, question_count=row.question_count))
+        label = (row.label or "").strip() or None
+        details.append(DetailInput(label=label, ata_chapter=ata, level=level, question_count=row.question_count))
     return name, aircraft_type, details
 
 
@@ -140,6 +148,40 @@ def save_details(session: Session, blueprint_id: int, details: list[DetailInput]
 
 
 # ======================= Endpoints =======================
+
+class StockCheckInput(SQLModel):
+    aircraft_type: str
+    details: list[DetailInput]
+
+
+class StockCheckRow(SQLModel):
+    label: str
+    ata_chapter: str
+    level: int
+    question_count: int
+    available: int
+    sufficient: bool
+
+
+@router.post("/stock-check", response_model=list[StockCheckRow])
+def stock_check(data: StockCheckInput, session: Session = Depends(get_session)):
+    """Live stock counter for the rule builder: approved questions per rule, before saving.
+
+    Incomplete rows are not an error here: they simply have 0 available.
+    """
+    result = []
+    for row in data.details:
+        available = count_available(session, data.aircraft_type, row.ata_chapter, row.level) if row.ata_chapter else 0
+        result.append(StockCheckRow(
+            label=rule_label((row.label or "").strip() or None, row.ata_chapter, row.level),
+            ata_chapter=row.ata_chapter,
+            level=row.level,
+            question_count=row.question_count,
+            available=available,
+            sufficient=available >= row.question_count > 0,
+        ))
+    return result
+
 
 @router.get("", response_model=list[BlueprintOut])
 def list_blueprints(active_only: bool = False, session: Session = Depends(get_session)):

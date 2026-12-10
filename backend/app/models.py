@@ -91,8 +91,8 @@ class AtaChapter(MasterDataBase, table=True):
     __tablename__ = "ata_chapter"
 
 
-class Level(MasterDataBase, table=True):
-    __tablename__ = "level"
+# Question level = difficulty, a FIXED list (not master data).
+LEVELS = {1: "Easy", 2: "Medium", 3: "Hard"}
 
 
 # ---------- Question ----------
@@ -110,7 +110,8 @@ class Question(SQLModel, table=True):
     option_count: int
     aircraft_type: str = Field(index=True)
     ata_chapter: str = Field(index=True)
-    level: str = Field(index=True)
+    level: int = Field(index=True)  # 1 = Easy, 2 = Medium, 3 = Hard (see LEVELS)
+    reference: str | None = None    # source reference, e.g. "AMM 21-51-00". Never sent to students.
     image: str | None = None
     source: QuestionSource = QuestionSource.manual
     status: QuestionStatus = Field(default=QuestionStatus.draft, index=True)
@@ -179,8 +180,9 @@ class BlueprintDetail(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     blueprint_id: int = Field(foreign_key="exam_blueprint.id", index=True)
+    label: str | None = None  # optional name of the rule; default shown as "ATA 21 · Level 2"
     ata_chapter: str
-    level: str
+    level: int
     question_count: int
 
 
@@ -188,7 +190,8 @@ class ExamSession(SQLModel, table=True):
     __tablename__ = "exam_session"
 
     id: int | None = Field(default=None, primary_key=True)
-    blueprint_id: int = Field(foreign_key="exam_blueprint.id")
+    blueprint_id: int | None = Field(default=None, foreign_key="exam_blueprint.id")  # None = questions picked manually
+    aircraft_type: str  # one exam = one aircraft
     title: str          # e.g. AIRBUS 330 CATEGORY A + C
     exam_number: str    # e.g. 7
     course_code: str    # e.g. JCT-0235207R (not unique)

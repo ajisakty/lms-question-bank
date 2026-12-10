@@ -26,7 +26,7 @@ function readForm() {
     is_active: form.elements.is_active.checked,
     details: [...detailRows.querySelectorAll("tr")].map((row) => ({
       ata_chapter: row.querySelector('[data-field="ata_chapter"]').value,
-      level: row.querySelector('[data-field="level"]').value,
+      level: Number(row.querySelector('[data-field="level"]').value),
       question_count: Number(row.querySelector('[data-field="question_count"]').value),
     })),
   };
@@ -60,7 +60,7 @@ async function loadBlueprints() {
     rows.innerHTML = blueprints.map((b) => {
       const details = b.details.map((d) => {
         const short = d.available < d.question_count ? "text-red-700 font-semibold" : "";
-        return `<div class="${short}">ATA ${escapeHtml(d.ata_chapter)} / lvl ${escapeHtml(d.level)}: ${d.question_count} / ${d.available}</div>`;
+        return `<div class="${short}">ATA ${escapeHtml(d.ata_chapter)} / ${levelLabel(d.level)}: ${d.question_count} / ${d.available}</div>`;
       }).join("");
       const status = b.is_active
         ? `<span class="badge bg-green-100 text-green-800">Active</span>`
@@ -106,7 +106,7 @@ async function setup() {
   const temp = document.createElement("select");
   await fillMasterSelect(temp, "ata-chapters", "Select…");
   ataOptions = temp.innerHTML;
-  await fillMasterSelect(temp, "levels", "Select…");
+  fillLevelSelect(temp, "Select…");
   levelOptions = temp.innerHTML;
   resetForm();
   loadBlueprints();
