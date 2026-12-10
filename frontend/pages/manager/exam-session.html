@@ -52,6 +52,12 @@
       </div>
       <p id="participant-message" hidden></p>
 
+      <!-- Results summary (when the session is open or closed) -->
+      <div id="results-summary" class="flex flex-wrap items-center gap-4 rounded bg-gray-50 px-4 py-3 text-sm" hidden>
+        <span id="summary-text"></span>
+        <a id="export-btn" class="btn-secondary btn-sm ml-auto">Export Results (Excel)</a>
+      </div>
+
       <!-- Only while the session is a draft -->
       <div id="add-participants" class="space-y-2">
         <input id="student-search" class="input w-72" placeholder="Search students to add">
@@ -63,8 +69,19 @@
       </div>
 
       <table class="table">
-        <thead><tr><th>ID Number</th><th>Name</th><th>Status</th><th>Started</th><th>Submitted</th><th></th></tr></thead>
+        <thead><tr><th>ID Number</th><th>Name</th><th>Status</th><th>Started</th><th>Submitted</th>
+          <th>Duration</th><th>Correct</th><th>Score</th><th>Result</th><th></th></tr></thead>
         <tbody id="participant-rows"></tbody>
+      </table>
+    </section>
+
+    <!-- Question analysis (after students submitted) -->
+    <section id="analysis-section" class="card" hidden>
+      <h2 class="mb-1 font-semibold text-gray-800">Question Analysis</h2>
+      <p class="mb-3 text-sm text-gray-500">Sorted from hardest (lowest % correct) to easiest. Counts only submitted students.</p>
+      <table class="table">
+        <thead><tr><th>Code</th><th>ATA</th><th>Level</th><th>Question</th><th>Key</th><th>% Correct</th><th>Answers chosen</th></tr></thead>
+        <tbody id="analysis-rows"></tbody>
       </table>
     </section>
 

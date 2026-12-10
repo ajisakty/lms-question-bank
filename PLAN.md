@@ -273,9 +273,27 @@ Cara: buat class `AppError(code, message, status)`, lalu daftarkan exception han
 
 ---
 
-## Fase 2 — Ujian & Student (sedang dikerjakan)
+## Fase 2 — Ujian & Student (selesai)
 
 Desain lengkap & aturan: `AGENT.md` bagian "Fase 2 — Ujian". Kerjakan berurutan, API + test dulu, UI seadanya.
+
+### API Fase 2 (ringkas)
+Semua di bawah `/api`. Aturan lengkap: `AGENT.md` bagian "Fase 2 — Ujian".
+
+| Method | Endpoint | Akses |
+|---|---|---|
+| GET/POST | `/blueprints` · GET/PUT `/blueprints/{id}` | Exam Manager |
+| GET/POST | `/exam-sessions` · GET/PUT/DELETE `/exam-sessions/{id}` | Exam Manager |
+| POST | `/exam-sessions/{id}/generate`, `/open`, `/close` | Exam Manager |
+| GET | `/exam-sessions/{id}/questions`, `/instructions` | Exam Manager |
+| GET/POST | `/exam-sessions/{id}/participants` · DELETE `/participants/{pid}` · POST `/participants/{pid}/allow-relogin` | Exam Manager |
+| GET | `/exam-sessions/{id}/results`, `/question-analysis`, `/results/export` | Exam Manager |
+| GET | `/accounts/student-import-template` · POST `/accounts/import-students` | Exam Manager |
+| GET | `/student/exams` · `/student/exams/{session_id}` (persiapan) | Student |
+| POST | `/student/exams/{session_id}/start` (juga untuk melanjutkan) | Student |
+| GET | `/student/exams/{session_id}/questions` (tanpa kunci jawaban) | Student |
+| PUT | `/student/exams/{session_id}/answers/{question_id}` `{ selected_answer }` | Student |
+| POST | `/student/exams/{session_id}/submit` | Student |
 
 ### 2.1 Blueprint & Exam Session (Exam Manager)
 - [x] Tabel `exam_blueprint`, `blueprint_detail`, `exam_session`, `session_question`
@@ -300,10 +318,10 @@ Desain lengkap & aturan: `AGENT.md` bagian "Fase 2 — Ujian". Kerjakan beruruta
 - [x] Test: shuffle per ATA, kunci jawaban tidak bocor, timeout, device lock, re-login
 
 ### 2.4 Hasil
-- [ ] Hitung `result` saat submit (skor FLOOR, PASS jika benar ≥ 75% soal)
-- [ ] Halaman hasil per sesi + export Excel
-- [ ] Analisis per soal (% benar)
-- [ ] Test: skor & PASS/REMEDIAL (contoh 32 soal: 24 benar = PASS 75, 23 benar = REMEDIAL 71)
+- [x] Hitung `result` saat submit (skor FLOOR, PASS jika benar ≥ 75% soal)
+- [x] Halaman hasil per sesi + export Excel
+- [x] Analisis per soal (% benar)
+- [x] Test: skor & PASS/REMEDIAL (contoh 32 soal: 24 benar = PASS 75, 23 benar = REMEDIAL 71)
 
 ## Fase 3 — LMS Penuh (belum dibahas)
 

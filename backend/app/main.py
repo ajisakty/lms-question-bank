@@ -16,7 +16,17 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import config
 from .db import backup_database, init_db
 from .errors import register_error_handlers
-from .routers import accounts, auth, blueprints, exam_sessions, master, question_excel, questions, student_exams
+from .routers import (
+    accounts,
+    auth,
+    blueprints,
+    exam_results,
+    exam_sessions,
+    master,
+    question_excel,
+    questions,
+    student_exams,
+)
 
 logger = logging.getLogger("lms")
 
@@ -77,6 +87,7 @@ app.include_router(question_excel.router, prefix="/api")
 app.include_router(questions.router, prefix="/api")
 app.include_router(blueprints.router, prefix="/api")
 app.include_router(exam_sessions.router, prefix="/api")
+app.include_router(exam_results.router, prefix="/api")
 app.include_router(student_exams.router, prefix="/api")
 
 

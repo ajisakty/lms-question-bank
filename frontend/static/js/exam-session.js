@@ -43,7 +43,8 @@ const PARTICIPANT_STATUS_STYLES = {
 };
 
 async function loadParticipants() {
-  const participants = await api("GET", `/exam-sessions/${sessionId}/participants`);
+  const { summary, participants } = await api("GET", `/exam-sessions/${sessionId}/results`);
+  renderSummary(summary);
   registeredIds = new Set(participants.map((p) => p.account_id));
   document.getElementById("p-count").textContent = `(${participants.length})`;
   const isDraft = currentSession.status === "draft";
@@ -55,13 +56,50 @@ async function loadParticipants() {
           ${p.submit_type && p.submit_type !== "manual" ? `<span class="text-xs text-gray-500">(${p.submit_type.replace("_", " ")})</span>` : ""}</td>
       <td class="whitespace-nowrap">${formatDate(p.started_at)}</td>
       <td class="whitespace-nowrap">${formatDate(p.submitted_at)}</td>
+      <td>${p.duration_seconds === null ? "" : formatSeconds(p.duration_seconds)}</td>
+      <td>${p.correct_count === null ? "" : `${p.correct_count} / ${p.correct_count + p.wrong_count}`}</td>
+      <td class="font-semibold">${p.score === null ? "" : p.score}</td>
+      <td>${p.passed === null ? "" : p.passed
+        ? `<span class="badge bg-green-100 text-green-800">PASS</span>`
+        : `<span class="badge bg-red-100 text-red-800">REMEDIAL</span>`}</td>
       <td class="text-right">
         ${isDraft ? `<button class="btn-danger btn-sm" data-remove="${p.id}">Remove</button>` : ""}
         ${p.status === "in_progress" && p.device_locked
           ? `<button class="btn-secondary btn-sm" data-relogin="${p.id}" title="Let the student continue on another computer">Allow re-login</button>` : ""}
       </td>
-    </tr>`).join("") || `<tr><td colspan="6" class="py-6 text-center text-gray-500">No participants yet</td></tr>`;
+    </tr>`).join("") || `<tr><td colspan="10" class="py-6 text-center text-gray-500">No participants yet</td></tr>`;
   renderStudentList();
+  if (summary.submitted) loadAnalysis();
+}
+
+function renderSummary(s) {
+  const box = document.getElementById("results-summary");
+  box.hidden = currentSession.status === "draft";
+  document.getElementById("summary-text").textContent =
+    `Submitted ${s.submitted} of ${s.participants} · In progress ${s.in_progress} · Not started ${s.not_started} · ` +
+    `PASS ${s.passed} · REMEDIAL ${s.remedial}` +
+    (s.average_score === null ? "" : ` · Average ${s.average_score} · Highest ${s.highest_score} · Lowest ${s.lowest_score}`) +
+    ` · Pass mark ${s.pass_percent}%`;
+  document.getElementById("export-btn").href = `/api/exam-sessions/${sessionId}/results/export`;
+}
+
+async function loadAnalysis() {
+  const rows = await api("GET", `/exam-sessions/${sessionId}/question-analysis`);
+  rows.sort((a, b) => a.percent_correct - b.percent_correct);
+  document.getElementById("analysis-section").hidden = false;
+  document.getElementById("analysis-rows").innerHTML = rows.map((q) => {
+    const chosen = Object.entries(q.option_counts).map(([key, count]) =>
+      `<span class="${key === q.correct_answer ? "font-semibold text-green-700" : ""}">${key}: ${count}</span>`).join(" · ");
+    const low = q.percent_correct < 50 ? "text-red-700 font-semibold" : "";
+    return `<tr>
+      <td class="whitespace-nowrap font-mono"><a class="text-blue-700 underline" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
+      <td>${escapeHtml(q.ata_chapter)}</td><td>${escapeHtml(q.level)}</td>
+      <td>${escapeHtml(q.question_text.length > 70 ? q.question_text.slice(0, 70) + "…" : q.question_text)}</td>
+      <td>${q.correct_answer}</td>
+      <td class="${low}">${q.percent_correct}%</td>
+      <td class="whitespace-nowrap text-xs">${chosen}</td>
+    </tr>`;
+  }).join("");
 }
 
 /** Checkbox list of active students that are not registered yet. */
