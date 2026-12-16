@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends
 from sqlmodel import Session, SQLModel, select
 
-from .. import config, presence
+from .. import presence
 from ..auth import login_expired, require_role
 from ..db import get_session
 from ..models import Account, LoginSession, ParticipantSession, ParticipantStatus, Role, utcnow
@@ -25,7 +25,7 @@ class OnlineOut(SQLModel):
 
 class ServerStatus(SQLModel):
     student_access: str  # "open" | "closed"
-    addresses: list[str]  # e.g. http://192.168.1.10:8000
+    addresses: list[str]  # e.g. http://192.168.1.10
     online: list[OnlineOut]
 
 
@@ -49,7 +49,7 @@ def server_status(session: Session) -> ServerStatus:
     online.sort(key=lambda o: (o.role != Role.exam_manager, o.role != Role.examiner, o.name))
     return ServerStatus(
         student_access="open" if presence.student_access_open else "closed",
-        addresses=[f"http://{ip}:{config.PORT}" for ip in presence.lan_addresses()],
+        addresses=[presence.server_url(ip) for ip in presence.lan_addresses()],
         online=online,
     )
 

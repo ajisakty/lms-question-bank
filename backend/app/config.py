@@ -27,7 +27,7 @@ STATIC_DIR = FRONTEND_DIR / "static"
 PAGES_DIR = FRONTEND_DIR / "pages"
 
 HOST = "0.0.0.0"
-PORT = 8000
+PORT = 80  # the browser's default port: the address is just http://<server-ip>
 
 MAX_IMAGE_BYTES = 3 * 1024 * 1024  # 3 MB
 ALLOWED_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}  # Pillow format -> file extension

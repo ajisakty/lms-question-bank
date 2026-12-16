@@ -17,7 +17,7 @@ Jangka panjang: project ini akan berkembang jadi LMS penuh (ujian online untuk s
 - Aplikasi **harus berjalan full offline** — tidak ada koneksi internet sama sekali, baik di server maupun client.
 - Topologi akhir: **26 PC client + 1 PC server** (PC Exam Manager), terhubung via kabel LAN.
 - Arsitektur: **client-server berbasis browser**
-  - Backend + web server berjalan di 1 PC server, bind ke `0.0.0.0:8000` supaya bisa diakses dari LAN.
+  - Backend + web server berjalan di 1 PC server, bind ke `0.0.0.0:80` (port bawaan browser, alamat cukup `http://<ip-server>`) supaya bisa diakses dari LAN. PC server sebaiknya ber-IP tetap.
   - PC client cukup buka browser ke **IP LAN server** (bukan `localhost`).
   - **Tidak perlu install software apa pun di PC client.**
 - **DILARANG memakai CDN / resource eksternal** di frontend (Tailwind CDN, Google Fonts, Material Icons CDN, unpkg, jsdelivr, dll). Semua aset (CSS, JS, font, icon) harus disajikan dari server sendiri. Hasil export Google Stitch biasanya memuat CDN — wajib dibersihkan dan diganti aset lokal. Detail di bagian "Frontend & Tailwind" di `PLAN.md`.

@@ -19,12 +19,16 @@ No Python or internet needed on the server PC.
    lms-server.exe create-manager
    ```
    `create-manager` asks for the Exam Manager's ID number, name and password (min. 6 characters).
-3. Allow port 8000 in Windows Firewall (Command Prompt **as Administrator**, once):
+3. Allow port 80 in Windows Firewall (Command Prompt **as Administrator**, once):
    ```
-   netsh advfirewall firewall add rule name="LMS Question Bank" dir=in action=allow protocol=TCP localport=8000
+   netsh advfirewall firewall add rule name="LMS Question Bank" dir=in action=allow protocol=TCP localport=80 profile=any
    ```
 4. Start the server: double-click `lms-server.exe`. Keep the window open.
-   The window shows the address for the client PCs, for example `http://192.168.1.10:8000`.
+   The window shows the address for the client PCs, for example `http://192.168.1.10`
+   (port 80 = the browser's default, so no `:8000` to type). Give the server PC a **fixed IP**
+   (Windows network settings → IP assignment: Manual, or a DHCP reservation in the router), so the
+   address never changes and client PCs can keep it as a browser bookmark.
+   Port 80 must be free: if another program uses it (IIS, XAMPP…), the server cannot start.
 5. On a client PC, open that address in the browser.
 
 To stop the server, close the window (or press `Ctrl+C`).
@@ -83,10 +87,10 @@ pip install -r requirements.txt
 
 python -m backend.app.cli init-db
 python -m backend.app.cli create-manager
-uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn backend.app.main:app --host 0.0.0.0 --port 80 --reload
 ```
 
-- App: http://localhost:8000 · API docs: http://localhost:8000/docs
+- App: http://localhost · API docs: http://localhost/docs
 - Tests: `pytest backend/tests`
 - After changing Tailwind classes in HTML/JS, rebuild the CSS:
   ```

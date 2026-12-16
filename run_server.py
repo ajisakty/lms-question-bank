@@ -1,6 +1,6 @@
 """Entry point for the server PC (this file becomes lms-server.exe).
 
-    lms-server.exe                  -> start the server on port 8000
+    lms-server.exe                  -> start the server on port 80 (address: http://<server-ip>)
     lms-server.exe init-db          -> create the database
     lms-server.exe create-manager   -> create an Exam Manager account
     lms-server.exe backup           -> back up the database now

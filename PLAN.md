@@ -35,7 +35,7 @@
   ```
   python -m backend.app.cli init-db
   python -m backend.app.cli create-manager
-  uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+  uvicorn backend.app.main:app --host 0.0.0.0 --port 80 --reload
   ```
 - Database dibuat dengan `SQLModel.metadata.create_all()`. Tidak pakai migration tool. Kalau struktur tabel berubah saat development, hapus `storage/lms.db` lalu `init-db` ulang.
 
@@ -130,7 +130,7 @@ Hasil export Stitch **tidak bisa langsung dipakai offline**. Untuk setiap file d
 
 ## API (wajib diikuti)
 
-Base URL: `http://<server-ip>:8000/api` · format JSON.
+Base URL: `http://<server-ip>/api` (port 80) · format JSON.
 Semua endpoint **wajib login**, kecuali `POST /auth/login`.
 
 ### Auth

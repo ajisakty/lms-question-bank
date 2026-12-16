@@ -52,3 +52,16 @@ def test_pages_and_static_files_are_revalidated(client):
         response = client.get(url)
         assert response.status_code == 200, url
         assert response.headers.get("cache-control") == "no-cache", url
+
+
+def test_server_url_hides_the_default_port(monkeypatch):
+    from backend.app.presence import server_url
+
+    monkeypatch.setattr(config, "PORT", 80)
+    assert server_url("192.168.1.10") == "http://192.168.1.10"
+    monkeypatch.setattr(config, "PORT", 8000)
+    assert server_url("192.168.1.10") == "http://192.168.1.10:8000"
+
+
+def test_default_port_is_80():
+    assert config.PORT == 80  # short address: http://<server-ip> (no ":8000")

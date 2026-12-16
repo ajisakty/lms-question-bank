@@ -1,7 +1,7 @@
 """FastAPI application entry point.
 
 Run (development):
-    uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+    uvicorn backend.app.main:app --host 0.0.0.0 --port 80 --reload
 """
 
 import logging
@@ -34,7 +34,7 @@ from .routers import (
 logger = logging.getLogger("lms")
 
 
-from .presence import lan_addresses  # noqa: E402 (kept importable from main for the deployment test)
+from .presence import lan_addresses, server_url  # noqa: E402 (lan_addresses kept importable from main for tests)
 
 
 def print_startup_info(backup_file) -> None:
@@ -42,10 +42,10 @@ def print_startup_info(backup_file) -> None:
     addresses = lan_addresses()
     if addresses:
         lines.append(" Open this address in the browser on the client PCs:")
-        lines += [f"   http://{ip}:{config.PORT}" for ip in addresses]
+        lines += [f"   {server_url(ip)}" for ip in addresses]
     else:
         lines.append(" No LAN address found. Check the network cable / settings.")
-    lines += [f" On this PC: http://localhost:{config.PORT}", ""]
+    lines += [f" On this PC: {server_url('localhost')}", ""]
     lines.append(f" Database backup: {backup_file}" if backup_file else " WARNING: database backup failed!")
     lines += ["=" * 60, ""]
     print("\n".join(lines), flush=True)
