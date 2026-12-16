@@ -37,6 +37,9 @@ To stop the server, close the window (or press `Ctrl+C`).
    grammar checklist and types the question code in the Approve dialog.
 4. Optional — migrate existing questions: **Excel → Download Import Template**, fill it, then **Import Excel** (as Exam Manager the questions are approved immediately).
 5. Make an exam: **Exam Generator** → rules (or manual pick) → Generate → **Continue: participants & open**.
+6. Learning materials: **Courses** → New course (one aircraft) → upload materials (PDF, image or MP4, max 200 MB)
+   per ATA chapter → enrol students → link the exam session. Students find them under **My Courses**;
+   the **Progress** table shows who opened what and their exam results.
 
 ### Data & backup
 All data is in the `storage\` folder next to `lms-server.exe`:
@@ -45,12 +48,13 @@ All data is in the `storage\` folder next to `lms-server.exe`:
 |---|---|
 | `storage\lms.db` | database |
 | `storage\question_images\` | question images |
+| `storage\course_materials\` | course materials (PDF, images, videos) |
 | `storage\backups\` | automatic database backups |
 | `storage\secret.key` | login session key — do not share |
 
 - A database backup is made **every time the server starts**; the newest 14 are kept.
 - Manual backup at any time: `lms-server.exe backup`
-- For safety, also copy the whole `storage\` folder to a USB drive regularly (backups do not include images).
+- For safety, also copy the whole `storage\` folder to a USB drive regularly (backups do not include images or course materials).
 
 ### Restore a backup
 1. Stop the server.

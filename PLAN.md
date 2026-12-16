@@ -368,6 +368,34 @@ Keputusan user (Des 2026) setelah membandingkan dengan aplikasi referensi `bank-
 - [x] Excel: kolom `ata_sub_chapter`; `code` hanya untuk import Exam Manager; sheet Master Data per kombinasi
 - [x] Test backend disesuaikan + test baru (master bertingkat, approve/checklist/kode, input manager, import)
 
-## Fase 3 — LMS Penuh (belum dibahas)
+## Fase 3a — Course, materi belajar & progress (selesai)
 
-- Materi belajar, progress tracking, kiosk mode browser
+Desain: `docs/superpowers/specs/2026-12-16-lms-courses-materials-design.md` · Rencana: `docs/superpowers/plans/2026-12-16-lms-courses-materials.md`
+
+### API Fase 3a
+| Method | Endpoint | Body / query | Akses |
+|---|---|---|---|
+| GET / POST | `/courses` | query `status`; body `{ aircraft_type, title, course_code, description? }` | Exam Manager |
+| GET / PUT | `/courses/{id}` | sama seperti POST (aircraft terkunci kalau sudah ada materi) | Exam Manager |
+| POST | `/courses/{id}/archive`, `/courses/{id}/activate` | — | Exam Manager |
+| GET / POST | `/courses/{id}/students` | `{ account_ids }` | Exam Manager |
+| DELETE | `/courses/{id}/students/{student_id}` | — | Exam Manager |
+| GET / POST | `/courses/{id}/sessions` | `{ session_id }` (aircraft sama, 1 sesi = 1 course) | Exam Manager |
+| DELETE | `/courses/{id}/sessions/{session_id}` | — | Exam Manager |
+| GET | `/courses/{id}/materials` | query `include_inactive` (default `true`) | Exam Manager |
+| POST | `/courses/{id}/materials` | multipart: `file`, `title`, `ata_chapter?` | Exam Manager |
+| PUT | `/materials/{id}` | `{ title?, ata_chapter?, sort_order?, is_active? }` | Exam Manager |
+| GET | `/materials/{id}/file` | — (Range didukung) | Exam Manager, student terdaftar di course aktif |
+| GET | `/courses/{id}/progress` | — → `{ materials, sessions, students }` | Exam Manager |
+| GET | `/my-courses`, `/my-courses/{id}` | — | Student |
+
+### Checklist
+- [x] Tabel `course`, `course_student`, `course_material`, `material_view`, `course_exam_session` (tanpa reset database)
+- [x] API course, siswa, sesi terhubung; API materi (cek isi file, maks 200 MB, file aman + catat view); progress; My Courses
+- [x] Halaman Courses + detail course (Exam Manager); My Courses + halaman course (Student)
+- [x] Test backend (`test_courses.py`, `test_materials.py`, `test_course_progress.py`) + cek browser
+
+## Fase 3 — LMS Penuh (lanjutan, belum dibahas)
+
+- Kiosk mode browser (konfigurasi PC klien)
+

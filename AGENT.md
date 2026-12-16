@@ -10,7 +10,7 @@ Dokumen ini adalah konteks untuk AI coding agent (Antigravity/Claude Code) yang 
 
 Project ini adalah cikal bakal **LMS (Learning Management System)** offline untuk pelatihan airline. **Project ini dibangun dari 0 (fresh codebase)** — BUKAN menggabungkan atau memakai ulang kode dari 2 aplikasi lama milik user (Exam Generator & Bank Soal). Dua aplikasi lama itu hanya jadi **referensi kebutuhan fitur**, bukan sumber kode. Jangan import, port, atau salin kode dari project lain.
 
-Jangka panjang: project ini akan berkembang jadi LMS penuh (ujian online untuk siswa, analisis hasil, dsb). **Fase 1 (Question Bank: Examiner + Exam Manager) sudah selesai.** Fase aktif: **Fase 2 — Ujian** (blueprint, sesi ujian, role **Student**), desainnya di bagian "Fase 2 — Ujian" di bawah.
+Jangka panjang: project ini akan berkembang jadi LMS penuh (ujian online untuk siswa, analisis hasil, dsb). **Fase 1 (Question Bank) dan Fase 2 (Ujian: blueprint, sesi ujian, role Student) sudah selesai.** Fase terbaru: **Fase 3a — Course, materi belajar & progress** (lihat bagian "Fase 3a" di bawah).
 
 ## Konteks Lingkungan (penting untuk arsitektur)
 
@@ -290,6 +290,31 @@ Gaya visual tetap sederhana (UI final dari Google Stitch); yang penting **kompon
 - **Excel Import/Export**: halaman tersendiri (download template, import, export dengan filter).
 - **Exam Generator** (Exam Manager): satu halaman berisi pilihan mode **Rule-based (generate acak)** / **Manual pick**, rule builder (aircraft + daftar aturan ATA/level/jumlah dengan cek stok live), data sesi (title, exam number, course code), tombol Generate, lalu **preview soal terpilih** (dikelompokkan per ATA) dengan tombol Reshuffle / Pick per soal.
 - **Exam Sessions**: daftar sesi (riwayat) → detail sesi (peserta, open/close, hasil) seperti sekarang.
+
+## Fase 3a — Course, materi belajar & progress
+
+Desain: `docs/superpowers/specs/2026-12-16-lms-courses-materials-design.md`. Course = satu batch pelatihan untuk **satu aircraft**, dikelola Exam Manager: siswa terdaftar, materi per ATA chapter, sesi ujian yang terhubung, dan tabel progress.
+
+### Tabel
+| Tabel | Field utama | Keterangan |
+|---|---|---|
+| `course` | id, aircraft_type, title, course_code, description, status (`active`/`archived`), created_by, created_at | `course_code` sama artinya dengan `exam_session.course_code` (tidak unik) |
+| `course_student` | course_id, student_id, added_at | unik per pasangan |
+| `course_material` | course_id, ata_chapter (NULL = "General"), title, file_path, original_name, content_type, size_bytes, sort_order, is_active, uploaded_by, uploaded_at | **tidak pernah dihapus**, cukup dinonaktifkan (riwayat progress tetap) |
+| `material_view` | material_id, student_id, first_opened_at, last_opened_at, open_count | progress = materi **pernah dibuka** (tanpa durasi baca) |
+| `course_exam_session` | course_id, session_id (unik) | tabel penghubung (bukan kolom baru di `exam_session`, supaya database lama tidak perlu di-reset) |
+
+### Aturan
+- File materi: **PDF, PNG, JPEG, WEBP, MP4**, dicek dari **isi file** (`detect_material_type()` di `routers/materials.py`), maks **200 MB**. Disimpan di `storage/course_materials/{course_id}/{uuid}.{ext}` — **bukan** folder statis.
+- File hanya bisa dibuka lewat `GET /api/materials/{id}/file`: Exam Manager selalu boleh; student hanya kalau **terdaftar** di course yang **active** dan materinya aktif (`can_open_material()`). Saat student membuka, `material_view` dicatat. Endpoint mendukung HTTP Range (video bisa di-seek).
+- ATA materi harus milik aircraft course. Aircraft course **tidak bisa diubah** setelah course punya materi.
+- Sesi ujian yang dihubungkan harus aircraft yang sama; 1 sesi hanya boleh di 1 course.
+- Course `archived`: hilang dari student, data tetap untuk Exam Manager.
+- Progress per student: jumlah materi aktif yang pernah dibuka (`n / total`), aktivitas terakhir, dan skor/PASS-REMEDIAL tiap sesi ujian yang terhubung.
+
+### Halaman
+- Exam Manager: menu **Courses** (`manager/courses.html`) → detail `manager/course.html?id=` (data course, Materials per ATA + upload/urutkan/nonaktifkan, Students, Exam sessions, Progress).
+- Student: menu **My Courses** (`student/courses.html`) → `student/course.html?id=` (materi per ATA dengan tanda "Opened", daftar ujian course).
 
 ## Proyek Terkait (HANYA referensi kebutuhan fitur — jangan ambil kode)
 
