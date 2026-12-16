@@ -71,8 +71,9 @@ The user agreed to option 1.
   order, is_active, uploaded_by, uploaded_at.
 - `material_view`: material_id, student_id, first_opened_at, last_opened_at,
   open_count; unique pair.
-- `exam_session.course_id` (nullable FK) — **new column on an existing table → DB reset
-  needed** (user's DB only has test/dummy data; dummy seed can be re-run).
+- `course_exam_session`: course_id, session_id (unique: a session belongs to at most
+  one course). A link table instead of a new `exam_session.course_id` column, so the
+  existing database does **not** need a reset (`create_all` only adds new tables).
 
 ### Files
 
