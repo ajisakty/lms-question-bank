@@ -1,6 +1,7 @@
 const rows = document.getElementById("account-rows");
 const searchInput = document.getElementById("search");
 let roleFilter = "";
+let me = null;  // the logged-in Exam Manager (cannot reset their own login here: use Logout)
 const addForm = document.getElementById("add-form");
 const addMessage = document.getElementById("add-message");
 const listMessage = document.getElementById("list-message");
@@ -22,13 +23,17 @@ async function loadAccounts() {
 }
 
 function renderRow(account) {
+
   const status = account.is_active
     ? '<span class="badge badge-success">Active</span>'
     : '<span class="badge badge-neutral">Inactive</span>';
+  const signedIn = account.logged_in ? ' <span class="badge badge-info">Signed in</span>' : "";
+  const reset = account.logged_in && account.id !== me.id ? `<button class="btn-secondary btn-sm text-revision hover:bg-revision-container" data-action="reset-login" data-id="${account.id}" data-name="${escapeHtml(account.name)}">Reset login</button>` : "";
 
-  // Exam Manager accounts are managed via the setup tool, not here.
-  const actions = account.role === "exam_manager" ? '<span class="muted">—</span>' : `
+  // Exam Manager accounts are managed via the setup tool, not here (only Reset login).
+  const actions = account.role === "exam_manager" ? (reset || '<span class="muted">—</span>') : `
     <div class="inline-flex items-center gap-gutter-xs">
+      ${reset}
       <button class="btn-secondary btn-sm text-primary" data-action="rename" data-id="${account.id}" data-name="${escapeHtml(account.name)}">Edit name</button>
       <button class="btn-secondary btn-sm ${account.is_active ? "text-retired hover:bg-retired-container" : "border-success text-success hover:bg-success-container"}" data-action="toggle" data-id="${account.id}" data-active="${account.is_active}">
         ${account.is_active ? "Deactivate" : "Activate"}
@@ -40,7 +45,7 @@ function renderRow(account) {
       <td class="code">${escapeHtml(account.id_number)}</td>
       <td>${escapeHtml(account.name)}</td>
       <td class="font-label text-label-md">${ROLE_LABELS[account.role] || account.role}</td>
-      <td>${status}</td>
+      <td>${status}${signedIn}</td>
       <td class="text-right">${actions}</td>
     </tr>`;
 }
@@ -77,6 +82,13 @@ rows.addEventListener("click", async (event) => {
       const isActive = button.dataset.active === "true";
       if (isActive && !(await confirmDialog({ title: "Deactivate account?", message: "The user will no longer be able to log in.", confirmLabel: "Deactivate", danger: true }))) return;
       await api("PUT", `/accounts/${id}`, { is_active: !isActive });
+    } else if (button.dataset.action === "reset-login") {
+      if (!(await confirmDialog({
+        title: "Reset login?",
+        message: `${button.dataset.name} will be signed out on the computer they are using now, and can then sign in on another computer.`,
+        confirmLabel: "Reset login", danger: true,
+      }))) return;
+      await api("POST", `/accounts/${id}/reset-login`);
     }
     loadAccounts();
   } catch (error) {
@@ -111,4 +123,7 @@ setupSegmented(document.getElementById("role-filter"), (value) => {
   loadAccounts();
 });
 
-initPage("exam_manager").then((user) => user && loadAccounts());
+initPage("exam_manager").then((user) => {
+  me = user;
+  if (user) loadAccounts();
+});

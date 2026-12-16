@@ -21,9 +21,10 @@ async function api(method, url, body) {
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    // Not logged in (or session expired) -> back to login page
+    // Not logged in (or the session ended) -> back to login page, with the reason
     if (response.status === 401 && !location.pathname.endsWith("/login.html")) {
-      location.href = "/login.html";
+      location.href = "/login.html" + (data && data.message && data.message !== "Please log in"
+        ? "?reason=" + encodeURIComponent(data.message) : "");
     }
     const error = new Error((data && data.message) || "Request failed");
     error.code = data && data.code;       // e.g. "EXAM_FINISHED", "DEVICE_LOCKED"
@@ -100,6 +101,9 @@ async function initPage(requiredRole) {
   if (userName) userName.textContent = user.name;
   const userId = document.getElementById("user-id");
   if (userId) userId.textContent = user.id_number;
+  // Keep this login alive while the page is open (one login per account; it ends
+  // 5 minutes after the last page is closed). Also notices a Reset login quickly.
+  if (!window.loginPing) window.loginPing = setInterval(() => api("GET", "/auth/me").catch(() => {}), 60000);
   const logoutButton = document.getElementById("logout-btn"); // the exam page has no logout button
   if (logoutButton) {
     logoutButton.addEventListener("click", async () => {

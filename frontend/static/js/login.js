@@ -1,6 +1,10 @@
 const form = document.getElementById("login-form");
 const message = document.getElementById("message");
 
+// Sent here because the session ended (another login was reset, idle, one day passed).
+const reason = getParam("reason");
+if (reason) showMessage(message, reason);
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   showMessage(message, "");
