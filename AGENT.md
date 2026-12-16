@@ -48,6 +48,10 @@ Jangka panjang: project ini akan berkembang jadi LMS penuh (ujian online untuk s
 
 - **Tidak ada registrasi mandiri.** `id_number` yang tidak terdaftar atau akunnya `is_active = false` → login ditolak (401).
 - Exam Manager **wajib** password karena punya hak approve & kelola akun. Examiner/Student tanpa password karena lingkungan offline dan akses fisik ruangan sudah terbatas.
+- **Satu sesi login per akun** (semua role). Server menyimpan sesi di tabel `login_session` (account_id unik, token, created_at, last_seen_at); cookie browser berisi token-nya. Login dengan akun yang sedang aktif di **browser lain** ditolak: 409 `ALREADY_LOGGED_IN` *"This account is already signed in on another computer. Log out there first, or ask the Exam Manager to reset the login."*
+  - Sesi tetap hidup **selama halaman terbuka**: setiap halaman (via `initPage`) memanggil `GET /api/auth/me` tiap 60 detik, termasuk halaman ujian — siswa yang lama berpikir tidak terputus.
+  - Sesi berakhir saat: Logout; tidak ada ping **5 menit** (`LOGIN_IDLE_SECONDS`, halaman ditutup / PC mati); **1 hari** setelah login (`LOGIN_MAX_SECONDS`); Exam Manager menekan **Reset login** (Accounts, `POST /accounts/{id}/reset-login`) atau **Allow re-login** (sesi ujian — sekaligus membuka kunci perangkat ujian).
+  - Browser yang sama boleh login ulang; login akun lain di browser yang sama mengakhiri sesi akun sebelumnya (PC bersama). Sesi yang sudah berakhir mendapat 401 *"Your session has ended. Please log in again."* dan halaman login menampilkan alasannya.
 - Akun Exam Manager pertama (dan tambahan) dibuat lewat CLI, contoh: `lms-server.exe create-manager` → minta `id_number`, `name`, password (input tersembunyi + konfirmasi). Exam Manager **tidak** bisa membuat akun Exam Manager lain lewat UI di fase 1.
 
 **Examiner**: input soal baru (**tanpa kode soal**), import soal dari Excel, upload gambar opsional, edit soal miliknya yang berstatus `draft`/`needs_revision`, membuat versi baru dari soal `approved`, export soal miliknya.

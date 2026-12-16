@@ -136,7 +136,7 @@ Semua endpoint **wajib login**, kecuali `POST /auth/login`.
 ### Auth
 | Method | Endpoint | Body | Hasil |
 |---|---|---|---|
-| POST | `/auth/login` | `{ id_number, password }` | `{ id, id_number, name, role }` + cookie sesi |
+| POST | `/auth/login` | `{ id_number, password }` | `{ id, id_number, name, role }` + cookie sesi. 409 `ALREADY_LOGGED_IN` kalau akun aktif di komputer lain |
 | POST | `/auth/logout` | — | 204 |
 | GET | `/auth/me` | — | user yang sedang login |
 
@@ -289,7 +289,8 @@ Semua di bawah `/api`. Aturan lengkap: `AGENT.md` bagian "Fase 2 — Ujian".
 | GET/POST | `/exam-sessions` · GET/PUT/DELETE `/exam-sessions/{id}` | Exam Manager |
 | POST | `/exam-sessions/{id}/generate`, `/open`, `/close` | Exam Manager |
 | GET | `/exam-sessions/{id}/questions`, `/instructions` | Exam Manager |
-| GET/POST | `/exam-sessions/{id}/participants` · DELETE `/participants/{pid}` · POST `/participants/{pid}/allow-relogin` | Exam Manager |
+| GET/POST | `/exam-sessions/{id}/participants` · DELETE `/participants/{pid}` · POST `/participants/{pid}/allow-relogin` (juga mengakhiri sesi login siswa) | Exam Manager |
+| POST | `/accounts/{id}/reset-login` — akhiri sesi login akun (204); `GET /accounts` menyertakan `logged_in` | Exam Manager |
 | GET | `/exam-sessions/{id}/results`, `/question-analysis`, `/results/export` | Exam Manager |
 | GET | `/accounts/student-import-template` · POST `/accounts/import-students` | Exam Manager |
 | GET | `/student/exams` · `/student/exams/{session_id}` (persiapan) | Student |
