@@ -291,6 +291,7 @@ Semua di bawah `/api`. Aturan lengkap: `AGENT.md` bagian "Fase 2 — Ujian".
 | GET | `/exam-sessions/{id}/questions`, `/instructions` | Exam Manager |
 | GET/POST | `/exam-sessions/{id}/participants` · DELETE `/participants/{pid}` · POST `/participants/{pid}/allow-relogin` (juga mengakhiri sesi login siswa) | Exam Manager |
 | POST | `/accounts/{id}/reset-login` — akhiri sesi login akun (204); `GET /accounts` menyertakan `logged_in` | Exam Manager |
+| GET | `/server/status` → `{ student_access, addresses, online }` · PUT `/server/student-access` `{ open }` | Exam Manager |
 | GET | `/exam-sessions/{id}/results`, `/question-analysis`, `/results/export` | Exam Manager |
 | GET | `/accounts/student-import-template` · POST `/accounts/import-students` | Exam Manager |
 | GET | `/student/exams` · `/student/exams/{session_id}` (persiapan) | Student |

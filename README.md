@@ -31,6 +31,8 @@ To stop the server, close the window (or press `Ctrl+C`).
 
 ### First steps in the application
 1. Log in as Exam Manager (ID number + password).
+   Students cannot sign in until you open **Lab Access → Open student access** (it is closed again
+   every time the server starts). Examiners can always sign in.
 2. **Master Data**: add aircraft types, then the ATA chapters of each aircraft, then the ATA sub-chapters of each chapter (levels are fixed: 1 Easy, 2 Medium, 3 Hard).
 3. **Accounts**: add the examiners (they log in with their ID number only).
    Examiners enter questions without a question code; the Exam Manager approves each question with the
