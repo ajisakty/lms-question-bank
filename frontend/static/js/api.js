@@ -69,7 +69,7 @@ const NAV_LINKS = {
     ["Question Bank", "/question-bank.html", "question-bank", ["/question-detail.html"]],
     ["Excel", "/excel.html", "excel"],
   ],
-  student: [["My Exams", "/student/exams.html"]],
+  student: [["My Courses", "/student/courses.html", null, ["/student/course.html"]], ["My Exams", "/student/exams.html"]],
 };
 
 /**
