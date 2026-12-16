@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from fastapi import Depends, Request
 from sqlmodel import Session, select
 
-from . import config
+from . import config, presence
 from .db import get_session
 from .errors import AppError
 from .models import Account, LoginSession, Role, utcnow
@@ -86,6 +86,7 @@ def get_current_user(request: Request, session: Session = Depends(get_session)) 
     if row is None or not token or not hmac.compare_digest(row.token, token) or login_expired(row, now):
         request.session.clear()
         raise AppError("UNAUTHORIZED", SESSION_ENDED, 401)
+    presence.remember_ip(account.id, request.client.host if request.client else None)
     if now - row.last_seen_at > timedelta(seconds=config.LOGIN_TOUCH_SECONDS):
         row.last_seen_at = now
         session.add(row)

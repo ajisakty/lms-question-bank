@@ -3,6 +3,7 @@ from sqlmodel import Session, SQLModel, select
 
 import secrets
 
+from .. import presence
 from ..auth import end_login_session, get_current_user, get_login_session, login_expired, verify_password
 from ..db import get_session
 from ..errors import AppError
@@ -34,6 +35,8 @@ def login(data: LoginRequest, request: Request, session: Session = Depends(get_s
     if account.role == Role.exam_manager and not verify_password(data.password or "", account.password_hash):
         raise invalid
     # examiner / student: password is ignored
+    if account.role == Role.student and not presence.student_access_open:
+        raise AppError("STUDENT_ACCESS_CLOSED", "Student access is closed. Please wait for the Exam Manager.", 403)
 
     # This browser's previous login (same account again, or another user on a shared PC) ends.
     browser_token = request.session.get("login_token")

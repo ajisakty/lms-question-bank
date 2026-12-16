@@ -8,6 +8,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402
 
+from backend.app import presence  # noqa: E402
 from backend.app.cli import create_manager  # noqa: E402
 from backend.app.db import engine, init_db  # noqa: E402
 from backend.app.main import app  # noqa: E402
@@ -18,9 +19,11 @@ MANAGER_PASSWORD = "secret123"
 
 @pytest.fixture(autouse=True)
 def fresh_db():
-    """Every test starts with an empty database."""
+    """Every test starts with an empty database (and student access open, see test_student_access)."""
     SQLModel.metadata.drop_all(engine)
     init_db()
+    presence.set_student_access(True)
+    presence.last_ip.clear()
     yield
 
 

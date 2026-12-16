@@ -5,7 +5,6 @@ Run (development):
 """
 
 import logging
-import socket
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -27,6 +26,7 @@ from .routers import (
     materials,
     question_excel,
     questions,
+    server,
     student_courses,
     student_exams,
 )
@@ -34,13 +34,7 @@ from .routers import (
 logger = logging.getLogger("lms")
 
 
-def lan_addresses() -> list[str]:
-    """IPv4 addresses of this PC on the local network (without 127.x.x.x)."""
-    try:
-        addresses = socket.gethostbyname_ex(socket.gethostname())[2]
-    except OSError:
-        return []
-    return sorted({ip for ip in addresses if not ip.startswith("127.")})
+from .presence import lan_addresses  # noqa: E402 (kept importable from main for the deployment test)
 
 
 def print_startup_info(backup_file) -> None:
@@ -95,6 +89,7 @@ app.include_router(student_exams.router, prefix="/api")
 app.include_router(courses.router, prefix="/api")
 app.include_router(materials.router, prefix="/api")
 app.include_router(student_courses.router, prefix="/api")
+app.include_router(server.router, prefix="/api")
 
 
 @app.get("/", include_in_schema=False)
