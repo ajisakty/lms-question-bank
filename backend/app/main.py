@@ -20,6 +20,7 @@ from .routers import (
     accounts,
     auth,
     blueprints,
+    courses,
     exam_results,
     exam_sessions,
     master,
@@ -89,6 +90,7 @@ app.include_router(blueprints.router, prefix="/api")
 app.include_router(exam_sessions.router, prefix="/api")
 app.include_router(exam_results.router, prefix="/api")
 app.include_router(student_exams.router, prefix="/api")
+app.include_router(courses.router, prefix="/api")
 
 
 @app.get("/", include_in_schema=False)
