@@ -24,10 +24,12 @@ from ..models import (
     CourseStatus,
     CourseStudent,
     MaterialView,
+    ParticipantSession,
+    Result,
     Role,
     utcnow,
 )
-from .courses import get_course
+from .courses import LinkedSessionOut, get_course, linked_sessions
 from .master import require_ata
 
 router = APIRouter(tags=["course materials"])
@@ -48,6 +50,27 @@ class MaterialOut(SQLModel):
     is_active: bool
     uploaded_at: datetime
     file_url: str
+
+
+class ExamCell(SQLModel):
+    score: int
+    passed: bool
+
+
+class StudentProgress(SQLModel):
+    id: int
+    id_number: str
+    name: str
+    opened_ids: list[int]
+    opened_count: int
+    last_opened_at: datetime | None
+    exams: dict[int, ExamCell | None]  # key = exam session id; None = no result yet
+
+
+class ProgressOut(SQLModel):
+    materials: list[MaterialOut]  # active materials only
+    sessions: list[LinkedSessionOut]
+    students: list[StudentProgress]
 
 
 class MaterialUpdate(SQLModel):
@@ -76,6 +99,25 @@ def detect_material_type(head: bytes) -> str | None:
     if head[4:8] == b"ftyp":
         return "mp4"
     return None
+
+
+def ordered_materials(session: Session, course_id: int, active_only: bool) -> list[CourseMaterial]:
+    """"General" (no ATA) first, then per ATA chapter, then the manager's order."""
+    query = select(CourseMaterial).where(CourseMaterial.course_id == course_id)
+    if active_only:
+        query = query.where(CourseMaterial.is_active == True)  # noqa: E712
+    query = query.order_by(CourseMaterial.ata_chapter.is_not(None), CourseMaterial.ata_chapter,
+                           CourseMaterial.sort_order, CourseMaterial.id)
+    return session.exec(query).all()
+
+
+def views_of(session: Session, material_ids: list[int], student_id: int | None = None) -> list[MaterialView]:
+    if not material_ids:
+        return []
+    query = select(MaterialView).where(MaterialView.material_id.in_(material_ids))
+    if student_id is not None:
+        query = query.where(MaterialView.student_id == student_id)
+    return session.exec(query).all()
 
 
 def can_open_material(session: Session, user: Account, material: CourseMaterial) -> bool:
@@ -154,13 +196,53 @@ def list_materials(
     user: Account = Depends(manager_only),
 ):
     course = get_course(session, course_id)
-    query = select(CourseMaterial).where(CourseMaterial.course_id == course.id)
-    if not include_inactive:
-        query = query.where(CourseMaterial.is_active == True)  # noqa: E712
-    # "General" (no ATA) first, then per ATA chapter, then the manager's order.
-    query = query.order_by(CourseMaterial.ata_chapter.is_not(None), CourseMaterial.ata_chapter,
-                           CourseMaterial.sort_order, CourseMaterial.id)
-    return [material_out(m) for m in session.exec(query).all()]
+    return [material_out(m) for m in ordered_materials(session, course.id, active_only=not include_inactive)]
+
+
+@router.get("/courses/{course_id}/progress", response_model=ProgressOut)
+def course_progress(
+    course_id: int,
+    session: Session = Depends(get_session),
+    user: Account = Depends(manager_only),
+):
+    """Per enrolled student: active materials opened + result of every linked exam session."""
+    course = get_course(session, course_id)
+    materials = ordered_materials(session, course.id, active_only=True)
+    sessions = linked_sessions(session, course)
+    students = session.exec(
+        select(Account)
+        .join(CourseStudent, CourseStudent.student_id == Account.id)
+        .where(CourseStudent.course_id == course.id)
+        .order_by(Account.name)
+    ).all()
+
+    views: dict[int, list[MaterialView]] = {}
+    for v in views_of(session, [m.id for m in materials]):
+        views.setdefault(v.student_id, []).append(v)
+    results: dict[tuple[int, int], ExamCell] = {}
+    if sessions:
+        rows = session.exec(
+            select(ParticipantSession, Result)
+            .join(Result, Result.participant_session_id == ParticipantSession.id)
+            .where(ParticipantSession.session_id.in_([s.id for s in sessions]))
+        ).all()
+        for participant, result in rows:
+            results[(participant.account_id, participant.session_id)] = ExamCell(score=result.score, passed=result.passed)
+
+    order = {m.id: i for i, m in enumerate(materials)}
+    progress = []
+    for student in students:
+        own = sorted(views.get(student.id, []), key=lambda v: order[v.material_id])
+        progress.append(StudentProgress(
+            id=student.id,
+            id_number=student.id_number,
+            name=student.name,
+            opened_ids=[v.material_id for v in own],
+            opened_count=len(own),
+            last_opened_at=max((v.last_opened_at for v in own), default=None),
+            exams={s.id: results.get((student.id, s.id)) for s in sessions},
+        ))
+    return ProgressOut(materials=[material_out(m) for m in materials], sessions=sessions, students=progress)
 
 
 @router.post("/courses/{course_id}/materials", response_model=MaterialOut, status_code=201)

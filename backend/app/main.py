@@ -27,6 +27,7 @@ from .routers import (
     materials,
     question_excel,
     questions,
+    student_courses,
     student_exams,
 )
 
@@ -93,6 +94,7 @@ app.include_router(exam_results.router, prefix="/api")
 app.include_router(student_exams.router, prefix="/api")
 app.include_router(courses.router, prefix="/api")
 app.include_router(materials.router, prefix="/api")
+app.include_router(student_courses.router, prefix="/api")
 
 
 @app.get("/", include_in_schema=False)
