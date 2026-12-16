@@ -260,7 +260,7 @@ Muncul saat student memilih ujian. Isinya dari template tetap di `config.py` (`E
 | `{letters}` | otomatis: `A, B, C, D` kalau ada soal 4 opsi, `A, B, C` kalau semua soal 3 opsi |
 | `{marks_per_question}` | otomatis: `100 / question_count`, maks. 3 desimal, pemisah koma (contoh `3,125`) |
 
-Tombol **Start** hanya aktif kalau sesi berstatus `open`.
+Tombol **Start** hanya aktif kalau sesi berstatus `open` **dan** student sudah mencentang **Examination Agreement** ("I have read and agree…"). Teksnya di `config.EXAM_AGREEMENT_TEXT` dan ditampilkan di popup ("View agreement", tombol "I agree" ikut mencentang) di halaman yang sama. Server menegakkannya: Start pertama tanpa `{"agreed": true}` ditolak (422 "Please agree to the Examination Agreement first"); waktu persetujuan dicatat di tabel `exam_agreement` (participant_session_id unik, agreed_at). Melanjutkan ujian (Continue / re-login) tidak perlu setuju lagi.
 
 ### Mengerjakan ujian
 - **Shuffle 2 layer per peserta** (saat Start): acak urutan **kelompok ATA**, lalu acak urutan soal **di dalam** tiap ATA. Soal tetap dikelompokkan per ATA (level berbeda dalam ATA yang sama = 1 kelompok). `display_number` 1..N. **Opsi A/B/C/D TIDAK diacak.**

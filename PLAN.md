@@ -293,7 +293,7 @@ Semua di bawah `/api`. Aturan lengkap: `AGENT.md` bagian "Fase 2 — Ujian".
 | GET | `/exam-sessions/{id}/results`, `/question-analysis`, `/results/export` | Exam Manager |
 | GET | `/accounts/student-import-template` · POST `/accounts/import-students` | Exam Manager |
 | GET | `/student/exams` · `/student/exams/{session_id}` (persiapan) | Student |
-| POST | `/student/exams/{session_id}/start` (juga untuk melanjutkan) | Student |
+| POST | `/student/exams/{session_id}/start` (juga untuk melanjutkan) — body `{ agreed }`, wajib `true` untuk Start pertama | Student |
 | GET | `/student/exams/{session_id}/questions` (tanpa kunci jawaban) | Student |
 | PUT | `/student/exams/{session_id}/answers/{question_id}` `{ selected_answer }` | Student |
 | POST | `/student/exams/{session_id}/submit` | Student |
