@@ -156,8 +156,11 @@ def get_course_detail(course_id: int, session: Session = Depends(get_session)):
 def update_course(course_id: int, data: CourseInput, session: Session = Depends(get_session)):
     course = get_course(session, course_id)
     values = clean_input(session, data)
-    if values["aircraft_type"] != course.aircraft_type and count(session, CourseMaterial, CourseMaterial.course_id == course.id):
-        raise AppError("CONFLICT", "The aircraft cannot change: the course already has materials", 409)
+    if values["aircraft_type"] != course.aircraft_type:
+        if count(session, CourseMaterial, CourseMaterial.course_id == course.id):
+            raise AppError("CONFLICT", "The aircraft cannot change: the course already has materials", 409)
+        if count(session, CourseExamSession, CourseExamSession.course_id == course.id):
+            raise AppError("CONFLICT", "The aircraft cannot change: the course has linked exam sessions", 409)
     for field, value in values.items():
         setattr(course, field, value)
     session.add(course)

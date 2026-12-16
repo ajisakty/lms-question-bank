@@ -11,6 +11,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, SQLModel, func, select
 
 from .. import config
@@ -25,6 +26,7 @@ from ..models import (
     CourseStudent,
     MaterialView,
     ParticipantSession,
+    ParticipantStatus,
     Result,
     Role,
     utcnow,
@@ -120,6 +122,18 @@ def views_of(session: Session, material_ids: list[int], student_id: int | None =
     return session.exec(query).all()
 
 
+def student_in_exam(session: Session, student: Account) -> bool:
+    """True while the student is sitting an exam (in progress, deadline not passed).
+    Materials are not available then: the exam rules forbid material during the exam."""
+    return session.exec(
+        select(ParticipantSession).where(
+            ParticipantSession.account_id == student.id,
+            ParticipantSession.status == ParticipantStatus.in_progress,
+            ParticipantSession.deadline_at > utcnow(),
+        )
+    ).first() is not None
+
+
 def can_open_material(session: Session, user: Account, material: CourseMaterial) -> bool:
     """Exam Manager: always. Student: active material of an active course they are enrolled in."""
     if user.role == Role.exam_manager:
@@ -147,15 +161,16 @@ def clean_ata(session: Session, course: Course, ata_chapter: str | None) -> str 
 
 
 def record_view(session: Session, material: CourseMaterial, student: Account) -> None:
-    view = session.exec(
-        select(MaterialView).where(MaterialView.material_id == material.id, MaterialView.student_id == student.id)
-    ).first()
-    if view is None:
-        session.add(MaterialView(material_id=material.id, student_id=student.id))
-    else:
-        view.open_count += 1
-        view.last_opened_at = utcnow()
-        session.add(view)
+    """Insert the first view or bump the counter, in ONE statement (SQLite upsert), so two
+    tabs opened at the same moment cannot both insert and hit the unique constraint."""
+    now = utcnow()
+    statement = sqlite_insert(MaterialView).values(
+        material_id=material.id, student_id=student.id, first_opened_at=now, last_opened_at=now, open_count=1,
+    ).on_conflict_do_update(
+        index_elements=["material_id", "student_id"],
+        set_={"open_count": MaterialView.open_count + 1, "last_opened_at": now},
+    )
+    session.execute(statement)
     session.commit()
 
 
@@ -316,11 +331,14 @@ def open_material(
         raise AppError("NOT_FOUND", "Material not found", 404)
     if not can_open_material(session, user, material):
         raise AppError("FORBIDDEN", "You are not enrolled in this course", 403)
+    if user.role == Role.student and student_in_exam(session, user):
+        raise AppError("FORBIDDEN", "Materials are not available during an exam", 403)
     path = config.STORAGE_DIR / material.file_path
     if not path.exists():
         raise AppError("NOT_FOUND", "The file of this material is missing on the server", 404)
     if user.role == Role.student:
         record_view(session, material, user)
     # FileResponse supports HTTP Range requests (video seeking).
+    # no-store: the browser must ask again every time, so a removed student cannot re-open a cached copy.
     return FileResponse(path, media_type=material.content_type, filename=material.original_name,
-                        content_disposition_type="inline")
+                        content_disposition_type="inline", headers={"Cache-Control": "private, no-store"})

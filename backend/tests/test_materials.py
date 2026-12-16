@@ -171,3 +171,66 @@ def test_range_request_for_video(client, setup):
     response = client.get(material["file_url"], headers={"Range": "bytes=0-9"})
     assert response.status_code == 206
     assert response.content == MP4[:10]
+
+
+# ---------- final review fixes ----------
+
+def test_material_file_is_not_cached_by_the_browser(client, setup):
+    """Without it a removed student could re-open a cached copy instead of getting 403."""
+    as_manager(client)
+    material = upload(client, setup["course"]).json()
+    login(client, "S1")
+    assert client.get(material["file_url"]).headers["cache-control"] == "private, no-store"
+
+
+def test_materials_blocked_during_an_exam(client, session, setup, manager):
+    from datetime import timedelta
+
+    from backend.app.models import ExamSession, ParticipantSession, ParticipantStatus, utcnow
+
+    as_manager(client)
+    material = upload(client, setup["course"]).json()
+    exam = ExamSession(aircraft_type="A330", title="Exam", exam_number="1", course_code="X", created_by=manager.id)
+    session.add(exam)
+    session.commit()
+    session.add(ParticipantSession(session_id=exam.id, account_id=setup["s1"], status=ParticipantStatus.in_progress,
+                                   started_at=utcnow(), deadline_at=utcnow() + timedelta(minutes=30)))
+    session.commit()
+
+    login(client, "S1")
+    response = client.get(material["file_url"])
+    assert response.status_code == 403
+    assert response.json()["message"] == "Materials are not available during an exam"
+    assert client.get(f"/api/my-courses/{setup['course']}").status_code == 403
+
+
+def test_first_open_race_does_not_fail(session, setup):
+    """Two tabs opened at once: the second insert must not crash on the unique constraint."""
+    from backend.app.models import CourseMaterial
+    from backend.app.routers.materials import record_view
+
+    material = CourseMaterial(course_id=setup["course"], title="T", file_path="x", original_name="x.pdf",
+                              content_type="application/pdf", size_bytes=1, uploaded_by=1)
+    session.add(material)
+    session.commit()
+    student = session.get(Account, setup["s1"])
+    session.add(MaterialView(material_id=material.id, student_id=student.id))
+    session.commit()
+
+    class StaleRead:  # what the second request saw before the first one committed
+        def __init__(self, real):
+            self.real = real
+
+        def exec(self, statement):
+            class Empty:
+                def first(self):
+                    return None
+            return Empty()
+
+        def __getattr__(self, name):
+            return getattr(self.real, name)
+
+    record_view(StaleRead(session), material, student)
+    view = session.exec(select(MaterialView).where(MaterialView.material_id == material.id)).one()
+    session.refresh(view)
+    assert view.open_count == 2

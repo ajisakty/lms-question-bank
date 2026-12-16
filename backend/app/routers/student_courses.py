@@ -12,7 +12,7 @@ from ..db import get_session
 from ..errors import AppError
 from ..models import Account, AtaChapter, Course, CourseStatus, CourseStudent, Role
 from .courses import LinkedSessionOut, linked_sessions
-from .materials import MaterialOut, material_out, ordered_materials, views_of
+from .materials import MaterialOut, material_out, ordered_materials, student_in_exam, views_of
 
 router = APIRouter(
     prefix="/my-courses",
@@ -80,6 +80,8 @@ def my_course_detail(course_id: int, session: Session = Depends(get_session), us
     course = next((c for c in my_active_courses(session, user) if c.id == course_id), None)
     if course is None:
         raise AppError("NOT_FOUND", "Course not found", 404)
+    if student_in_exam(session, user):
+        raise AppError("FORBIDDEN", "Materials are not available during an exam", 403)
 
     materials = ordered_materials(session, course.id, active_only=True)
     opened = opened_ids(session, [m.id for m in materials], user)

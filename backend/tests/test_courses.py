@@ -112,3 +112,13 @@ def test_archive_and_activate(manager_client):
 
 def test_unknown_course_is_404(manager_client):
     assert manager_client.get("/api/courses/999").status_code == 404
+
+
+def test_aircraft_locked_when_sessions_linked(manager_client, session, manager):
+    course = new_course(manager_client)
+    exam = add_exam_session(session, manager, "A330")
+    manager_client.post(f"/api/courses/{course['id']}/sessions", json={"session_id": exam.id})
+    response = manager_client.put(f"/api/courses/{course['id']}",
+                                  json={"aircraft_type": "B777", "title": "T", "course_code": "C"})
+    assert response.status_code == 409
+    assert response.json()["message"] == "The aircraft cannot change: the course has linked exam sessions"
