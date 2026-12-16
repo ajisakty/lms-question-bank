@@ -104,7 +104,7 @@
 
         <!-- Filters -->
         <section aria-label="Filter questions" class="flex flex-col gap-gutter-md rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md">
-          <div id="filter-grid" class="grid grid-cols-1 gap-gutter-md md:grid-cols-2 lg:grid-cols-4">
+          <div id="filter-grid" class="grid grid-cols-1 gap-gutter-md md:grid-cols-3 lg:grid-cols-5">
             <label class="flex flex-col gap-gutter-xs">
               <span class="font-label text-label-md text-on-surface">Search</span>
               <span class="search-box">
@@ -119,6 +119,10 @@
             <label class="flex flex-col gap-gutter-xs">
               <span class="font-label text-label-md text-on-surface">ATA Chapter</span>
               <select id="filter-ata" class="input"></select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Sub-chapter</span>
+              <select id="filter-sub" class="input"></select>
             </label>
             <label class="flex flex-col gap-gutter-xs">
               <span class="font-label text-label-md text-on-surface">Status</span>
@@ -192,22 +196,22 @@
           </div>
         </div>
 
+        <!-- Order: aircraft first, then its ATA chapters, then the sub-chapters of that chapter -->
         <div class="grid grid-cols-1 gap-gutter-md md:grid-cols-2">
           <label class="flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-md text-on-surface">Question Code</span>
-            <input id="code" class="input font-mono text-mono-md read-only:bg-surface-container-low" maxlength="50" required placeholder="e.g. A330-21-1-001" aria-describedby="code-hint">
-            <span id="code-hint" class="helper">Required and must be unique.</span>
-          </label>
-          <label class="flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-md text-on-surface">Aircraft Type</span>
+            <span class="font-label text-label-md text-on-surface">1. Aircraft Type</span>
             <select id="aircraft_type" class="input" required></select>
           </label>
           <label class="flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-md text-on-surface">ATA Chapter</span>
-            <select id="ata_chapter" class="input" required></select>
+            <span class="font-label text-label-md text-on-surface">2. ATA Chapter</span>
+            <select id="ata_chapter" class="input disabled:bg-surface-container-low" required></select>
           </label>
           <label class="flex flex-col gap-gutter-xs">
-            <span class="font-label text-label-md text-on-surface">Difficulty Level</span>
+            <span class="font-label text-label-md text-on-surface">3. ATA Sub-chapter</span>
+            <select id="ata_sub_chapter" class="input disabled:bg-surface-container-low" required></select>
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface">4. Difficulty Level</span>
             <select id="level" class="input" required></select>
           </label>
         </div>
@@ -256,11 +260,20 @@
           </div>
         </div>
 
+        <!-- Exam Manager only: examiners never see or set the question code -->
+        <div id="code-block" class="flex flex-col gap-gutter-sm rounded border border-outline-variant bg-surface-container-low p-gutter-md" hidden>
+          <label class="flex flex-col gap-gutter-xs md:max-w-sm">
+            <span class="font-label text-label-md text-on-surface">Question Code (Exam Manager)</span>
+            <input id="code" class="input font-mono text-mono-md read-only:bg-surface-container-lowest" maxlength="50" placeholder="e.g. A330-21-1-001" aria-describedby="code-hint">
+          </label>
+          <span id="code-hint" class="helper">Required to approve and must be unique. The grammar checklist is shown when approving.</span>
+        </div>
+
         <p id="modal-message" role="alert" hidden></p>
 
         <footer class="flex items-center justify-end gap-gutter-sm border-t border-outline-variant pt-gutter-md">
           <button type="button" id="modal-cancel" class="btn-secondary text-primary">Cancel</button>
-          <button type="submit" class="btn-primary">Save</button>
+          <button type="submit" id="modal-submit" class="btn-primary">Save</button>
         </footer>
       </form>
     </div>

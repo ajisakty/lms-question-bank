@@ -55,7 +55,7 @@
           <div class="flex flex-col gap-gutter-xs">
             <h2 id="template-heading" class="font-headline text-headline-md text-on-surface">1. Download the template</h2>
             <p class="max-w-prose font-body text-body-md text-on-surface-variant">
-              The workbook has 3 sheets: <strong class="font-semibold text-on-surface">Questions</strong> (fill this), <strong class="font-semibold text-on-surface">Instructions</strong> (column rules) and <strong class="font-semibold text-on-surface">Master Data</strong> (valid Aircraft Types and ATA Chapters).
+              The workbook has 3 sheets: <strong class="font-semibold text-on-surface">Questions</strong> (fill this), <strong class="font-semibold text-on-surface">Instructions</strong> (column rules) and <strong class="font-semibold text-on-surface">Master Data</strong> (valid Aircraft Type / ATA Chapter / Sub-chapter combinations).
             </p>
           </div>
           <div><a href="/api/questions/import-template" class="btn-secondary text-primary"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line></svg> Download Import Template</a></div>
@@ -81,7 +81,7 @@
             <h2 id="export-heading" class="font-headline text-headline-md text-on-surface">3. Export questions</h2>
             <p class="page-subtitle">Filter the question bank before downloading an Excel workbook.</p>
           </div>
-          <div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2 lg:grid-cols-5">
             <label class="flex flex-col gap-gutter-xs">
               <span class="font-label text-label-md text-on-surface">Status</span>
               <select id="export-status" class="input">
@@ -99,6 +99,10 @@
             <label class="flex flex-col gap-gutter-xs">
               <span class="font-label text-label-md text-on-surface">ATA Chapter</span>
               <select id="export-ata" class="input"></select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Sub-chapter</span>
+              <select id="export-sub" class="input"></select>
             </label>
             <label class="flex flex-col gap-gutter-xs">
               <span class="font-label text-label-md text-on-surface">Level</span>

@@ -49,16 +49,30 @@
         <div class="flex flex-wrap items-center justify-between gap-gutter-md">
           <div>
             <h1 class="page-title">Master Data</h1>
-            <p class="page-subtitle">Manage valid Aircraft Types and ATA Chapters used across questions and blueprints.</p>
+            <p class="page-subtitle">Manage Aircraft Types, their ATA Chapters and the ATA Sub-chapters used across questions and blueprints.</p>
           </div>
           <label class="flex w-56 flex-col gap-gutter-xs">
             <span class="font-label text-label-md text-on-surface">Master Data Type</span>
             <select id="master-type" class="input">
               <option value="aircraft-types">Aircraft Types</option>
               <option value="ata-chapters">ATA Chapters</option>
+              <option value="ata-sub-chapters">ATA Sub-chapters</option>
             </select>
           </label>
         </div>
+
+        <!-- Parent of the items: ATA chapters belong to an aircraft, sub-chapters to an ATA chapter -->
+        <section id="parent-bar" aria-label="Choose the parent" class="flex flex-wrap items-end gap-gutter-md rounded-md border border-outline-variant bg-surface-container-low p-gutter-md" hidden>
+          <label class="flex w-64 flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface">Aircraft Type</span>
+            <select id="parent-aircraft" class="input"></select>
+          </label>
+          <label id="parent-ata-label" class="flex w-64 flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface">ATA Chapter</span>
+            <select id="parent-ata" class="input disabled:bg-surface-container"></select>
+          </label>
+          <p id="parent-hint" class="helper pb-gutter-sm"></p>
+        </section>
 
         <section aria-labelledby="add-master-heading" class="card flex flex-col gap-gutter-md">
           <h2 id="add-master-heading" class="font-headline text-headline-md text-on-surface">Add Aircraft Type</h2>
@@ -81,7 +95,7 @@
           <p id="list-message" class="m-gutter-md" hidden></p>
           <div class="overflow-x-auto">
             <table class="table">
-              <thead><tr><th>Code</th><th>Name</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+              <thead><tr id="table-head"></tr></thead>
               <tbody id="rows"></tbody>
             </table>
           </div>

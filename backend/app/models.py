@@ -74,11 +74,12 @@ class Account(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
-# ---------- Master data (same structure for all three) ----------
+# ---------- Master data ----------
+# Aircraft type -> ATA chapters (per aircraft) -> ATA sub-chapters (per ATA chapter).
+# Codes are stored as plain strings in other tables (no foreign keys), see AGENT.md.
 
 class MasterDataBase(SQLModel):
     id: int | None = Field(default=None, primary_key=True)
-    code: str = Field(unique=True, index=True)
     name: str
     is_active: bool = True
 
@@ -86,13 +87,42 @@ class MasterDataBase(SQLModel):
 class AircraftType(MasterDataBase, table=True):
     __tablename__ = "aircraft_type"
 
+    code: str = Field(unique=True, index=True)
+
 
 class AtaChapter(MasterDataBase, table=True):
+    """An ATA chapter belongs to ONE aircraft type; the same code (e.g. "21") may exist per aircraft."""
+
     __tablename__ = "ata_chapter"
+    __table_args__ = (UniqueConstraint("aircraft_type", "code"),)
+
+    aircraft_type: str = Field(index=True)
+    code: str = Field(index=True)
+
+
+class AtaSubChapter(MasterDataBase, table=True):
+    """A sub-chapter (e.g. "21-50") belongs to one ATA chapter of one aircraft type."""
+
+    __tablename__ = "ata_sub_chapter"
+    __table_args__ = (UniqueConstraint("aircraft_type", "ata_chapter", "code"),)
+
+    aircraft_type: str = Field(index=True)
+    ata_chapter: str = Field(index=True)
+    code: str = Field(index=True)
 
 
 # Question level = difficulty, a FIXED list (not master data).
 LEVELS = {1: "Easy", 2: "Medium", 3: "Hard"}
+
+
+# The Exam Manager must tick ALL of these before a question is approved (see AGENT.md).
+GRAMMAR_CHECKLIST = {
+    "spelling_grammar": "Spelling and grammar of the question are correct",
+    "options_grammar": "Grammar of all answer options is correct",
+    "clear_unambiguous": "The question is clear and not ambiguous",
+    "single_correct": "Exactly one option is the correct answer",
+    "technical_terms": "Technical terms and reference match the manual",
+}
 
 
 # ---------- Question ----------
@@ -101,15 +131,17 @@ class Question(SQLModel, table=True):
     __tablename__ = "question"
 
     id: int | None = Field(default=None, primary_key=True)
-    # Typed by the user. NOT a database-unique column: it must be unique among non-retired
-    # questions, and a new version shares the code of the question it replaces (see AGENT.md).
-    code: str = Field(index=True)
+    # Filled in by the Exam Manager when approving (examiners never type it), so it is empty
+    # (None) while draft / needs_revision. NOT a database-unique column: it must be unique among
+    # non-retired questions, and a new version shares the code of the question it replaces (see AGENT.md).
+    code: str | None = Field(default=None, index=True)
     question_text: str
     options: dict[str, str] = Field(sa_column=Column(JSON, nullable=False))
     correct_answer: str
     option_count: int
     aircraft_type: str = Field(index=True)
     ata_chapter: str = Field(index=True)
+    ata_sub_chapter: str = Field(index=True)
     level: int = Field(index=True)  # 1 = Easy, 2 = Medium, 3 = Hard (see LEVELS)
     reference: str | None = None    # source reference, e.g. "AMM 21-51-00". Never sent to students.
     image: str | None = None

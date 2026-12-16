@@ -14,8 +14,8 @@ _counter = itertools.count(1)
 def master_data(session):
     session.add_all([
         AircraftType(code="A330", name="Airbus A330"),
-        AtaChapter(code="20", name="Standard Practices"),
-        AtaChapter(code="21", name="Air Conditioning"),
+        AtaChapter(aircraft_type="A330", code="20", name="Standard Practices"),
+        AtaChapter(aircraft_type="A330", code="21", name="Air Conditioning"),
     ])
     session.commit()
 
@@ -27,7 +27,7 @@ def add_questions(session, examiner, count, ata, level, status=QuestionStatus.ap
         n = next(_counter)
         q = Question(
             code=f"Q{n}", question_text=f"Question {n}", options={k: f"{k}{n}" for k in letters},
-            correct_answer="A", option_count=options, aircraft_type="A330", ata_chapter=ata, level=level,
+            correct_answer="A", option_count=options, aircraft_type="A330", ata_chapter=ata, ata_sub_chapter=f"{ata}-00", level=level,
             status=status, created_by=examiner.id,
         )
         session.add(q)

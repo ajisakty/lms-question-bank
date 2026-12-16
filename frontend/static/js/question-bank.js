@@ -1,6 +1,7 @@
 // Question Bank: dashboard cards, filters, question cards and the question form (modal).
-// Examiner = own questions (create / edit / duplicate / delete / new version).
-// Exam Manager = all questions (approve / request revision / retire).
+// Examiner = own questions (create / edit / duplicate / delete / new version), never the question code.
+// Exam Manager = all questions (create / edit / duplicate / new version, approve with the grammar
+// checklist + question code, request revision, retire).
 
 const PAGE_SIZE = 20;
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -11,12 +12,15 @@ let page = 1;
 let level = "";            // level filter from the segmented buttons
 let questions = [];        // current page
 let modal = null;          // { mode: "new" | "edit" | "duplicate" | "version", question }
+let isManager = false;
+let formMaster = null;     // linked Aircraft -> ATA -> sub-chapter selects of the form
 
 const message = document.getElementById("message");
 const filters = {
   search: document.getElementById("filter-search"),
   aircraft_type: document.getElementById("filter-aircraft"),
   ata_chapter: document.getElementById("filter-ata"),
+  ata_sub_chapter: document.getElementById("filter-sub"),
   status: document.getElementById("filter-status"),
   created_by: document.getElementById("filter-examiner"),
 };
@@ -77,17 +81,23 @@ function actionButtons(q) {
   const b = (action, label, style) => `<button type="button" class="${style} btn-sm" data-action="${action}" data-id="${q.id}">${label}</button>`;
   const outline = "btn-secondary";
   const buttons = [];
+  const editable = ["draft", "needs_revision"].includes(q.status);
   if (user.role === "examiner") {
-    if (["draft", "needs_revision"].includes(q.status)) buttons.push(b("edit", "Edit", "btn-primary"));
+    if (editable) buttons.push(b("edit", "Edit", "btn-primary"));
     buttons.push(b("duplicate", "Duplicate", `${outline} text-primary`));
     if (q.status === "approved") buttons.push(b("version", "New Version", `${outline} text-primary`));
     if (q.status === "draft") buttons.push(b("delete", "Delete", `${outline} border-error text-error hover:bg-error-container`));
   } else if (user.role === "exam_manager") {
+    if (q.status === "draft") buttons.push(b("approve", "Approve", "btn-success"));
+    if (editable) buttons.push(b("edit", "Edit", `${outline} text-primary`));
     if (q.status === "draft") {
-      buttons.push(b("approve", "Approve", "btn-success"));
       buttons.push(b("revision", "Request Revision", `${outline} border-revision text-revision hover:bg-revision-container`));
     }
-    if (q.status === "approved") buttons.push(b("retire", "Retire", `${outline} text-retired hover:bg-retired-container`));
+    buttons.push(b("duplicate", "Duplicate", `${outline} text-primary`));
+    if (q.status === "approved") {
+      buttons.push(b("version", "New Version", `${outline} text-primary`));
+      buttons.push(b("retire", "Retire", `${outline} text-retired hover:bg-retired-container`));
+    }
   }
   buttons.push(`<a class="${outline} btn-sm" href="/question-detail.html?id=${q.id}">History</a>`);
   return buttons.join("");
@@ -114,10 +124,12 @@ function optionList(q) {
 
 function renderCard(q) {
   const meta = [
-    `<a href="/question-detail.html?id=${q.id}" class="code link">${escapeHtml(q.code)}</a>`,
+    q.code
+      ? `<a href="/question-detail.html?id=${q.id}" class="code link">${escapeHtml(q.code)}</a>`
+      : `<a href="/question-detail.html?id=${q.id}" class="link font-label text-label-md italic text-on-surface-variant">${escapeHtml(questionLabel(q))}</a>`,
     levelBadge(q.level, true),
     `<span class="font-label text-label-md text-on-surface">${escapeHtml(q.aircraft_type)}</span>`,
-    `<span class="font-label text-label-md tabular-nums text-on-surface-variant">ATA ${escapeHtml(q.ata_chapter)}</span>`,
+    `<span class="font-label text-label-md tabular-nums text-on-surface-variant">ATA ${escapeHtml(q.ata_chapter)} › ${escapeHtml(q.ata_sub_chapter)}</span>`,
     `<span class="font-body text-body-md tabular-nums text-on-surface-variant">${q.option_count} options</span>`,
     statusBadge(q.status),
   ];
@@ -169,20 +181,24 @@ document.getElementById("question-cards").addEventListener("click", async (event
       case "duplicate": return openModal("duplicate", q);
       case "version": return openModal("version", q);
       case "delete":
-        if (!(await confirmDialog({ title: "Delete question?", message: `Question ${q.code} will be deleted permanently.`, confirmLabel: "Delete", danger: true }))) return;
+        if (!(await confirmDialog({ title: "Delete question?", message: `Question ${questionLabel(q)} will be deleted permanently.`, confirmLabel: "Delete", danger: true }))) return;
         await api("DELETE", `/questions/${id}`);
         break;
-      case "approve":
-        await api("PUT", `/questions/${id}/approve`);
+      case "approve": {
+        const body = await approveDialog(q);
+        if (!body) return;
+        const approved = await api("PUT", `/questions/${id}/approve`, body);
+        showMessage(message, `Question ${approved.code} approved.`, "success");
         break;
+      }
       case "revision": {
-        const note = await confirmDialog({ title: "Request revision", message: `Tell the examiner what to change in ${q.code}.`, input: "textarea", inputLabel: "Revision note", confirmLabel: "Request Revision" });
+        const note = await confirmDialog({ title: "Request revision", message: `Tell the examiner what to change in ${questionLabel(q)}.`, input: "textarea", inputLabel: "Revision note", confirmLabel: "Request Revision" });
         if (note === null) return;
         await api("PUT", `/questions/${id}/request-revision`, { revision_note: note });
         break;
       }
       case "retire":
-        if (!(await confirmDialog({ title: "Retire question?", message: `Question ${q.code} will no longer be used in new exams. Its history is kept.`, confirmLabel: "Retire Question", danger: true }))) return;
+        if (!(await confirmDialog({ title: "Retire question?", message: `Question ${questionLabel(q)} will no longer be used in new exams. Its history is kept.`, confirmLabel: "Retire Question", danger: true }))) return;
         await api("PUT", `/questions/${id}/retire`);
         break;
     }
@@ -206,33 +222,32 @@ function showOptionD() {
   if (!useFour && form.correct_answer.value === "D") form.correct_answer.value = "";
 }
 
-/** Make sure a <select> contains the value (e.g. master data that was deactivated later). */
-function selectValue(select, value) {
-  if (![...select.options].some((o) => o.value === value)) {
-    select.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(value)}">${escapeHtml(value)} (inactive)</option>`);
-  }
-  select.value = value;
-}
-
 const MODAL_TITLES = { new: "New Question", edit: "Edit", duplicate: "Duplicate of", version: "New version of" };
 
-function openModal(mode, q = null) {
+/** A manager saving a new question (new / duplicate / version) approves it right away. */
+function approvesOnSave(mode) {
+  return isManager && mode !== "edit";
+}
+
+async function openModal(mode, q = null) {
   modal = { mode, question: q };
   form.reset();
   showMessage(modalMessage, "");
   document.getElementById("current-image").hidden = true;
+  document.getElementById("code-block").hidden = !isManager;
+  document.getElementById("modal-submit").textContent = approvesOnSave(mode) ? "Save & Approve…" : "Save";
   form.elements.code.readOnly = false;
-  document.getElementById("code-hint").textContent = "Required and must be unique.";
-  document.getElementById("modal-title").textContent = q ? `${MODAL_TITLES[mode]} ${q.code}` : MODAL_TITLES.new;
+  document.getElementById("code-hint").textContent =
+    "Required to approve and must be unique. The grammar checklist is shown when approving.";
+  document.getElementById("modal-title").textContent = q ? `${MODAL_TITLES[mode]} ${questionLabel(q)}` : MODAL_TITLES.new;
   document.getElementById("modal-status").innerHTML = mode === "edit" ? statusBadge(q.status) : "";
   document.getElementById("modal-note").hidden = !(mode === "edit" && q.status === "needs_revision");
   document.getElementById("modal-note-text").textContent = q ? q.revision_note || "" : "";
   document.getElementById("remove-image-label").hidden = true;
 
+  await formMaster.setValues(q ? q.aircraft_type : "", q ? q.ata_chapter : "", q ? q.ata_sub_chapter : "");
   if (q) {
-    form.elements.code.value = mode === "duplicate" ? "" : q.code;
-    selectValue(form.elements.aircraft_type, q.aircraft_type);
-    selectValue(form.elements.ata_chapter, q.ata_chapter);
+    form.elements.code.value = mode === "duplicate" ? "" : q.code || "";
     form.elements.level.value = String(q.level);
     form.elements.question_text.value = q.question_text;
     form.elements.reference.value = q.reference || "";
@@ -268,12 +283,13 @@ function readForm() {
   const options = {};
   for (const key of keys) options[key] = document.getElementById(`option-${key}`).value;
   return {
-    code: form.elements.code.value,
+    code: isManager ? form.elements.code.value : null,  // examiners never send a code
     question_text: form.elements.question_text.value,
     options,
     correct_answer: form.correct_answer.value,
     aircraft_type: form.elements.aircraft_type.value,
     ata_chapter: form.elements.ata_chapter.value,
+    ata_sub_chapter: form.elements.ata_sub_chapter.value,
     level: Number(form.elements.level.value),
     reference: form.elements.reference.value,
   };
@@ -294,6 +310,7 @@ form.addEventListener("submit", async (event) => {
 
   const button = form.querySelector("button[type=submit]");
   button.disabled = true;
+  const mode = modal.mode;
   try {
     let saved;
     if (modal.mode === "edit") {
@@ -311,11 +328,23 @@ form.addEventListener("submit", async (event) => {
       await api("POST", `/questions/${saved.id}/image`, data);
     }
     closeModal();
-    showMessage(message, `Question ${saved.code} saved.`, "success");
+    showMessage(message, `Question ${questionLabel(saved)} saved.`, "success");
+    // Exam Manager: a new question is approved right away (grammar checklist + code).
+    if (approvesOnSave(mode)) {
+      const body = await approveDialog(saved);
+      if (body) {
+        saved = await api("PUT", `/questions/${saved.id}/approve`, body);
+        showMessage(message, `Question ${saved.code} saved and approved.`, "success");
+      } else {
+        showMessage(message, `Question ${questionLabel(saved)} saved as Draft. Approve it from the list when ready.`, "success");
+      }
+    }
     loadStats();
     loadQuestions();
   } catch (error) {
-    showMessage(modalMessage, error.message);
+    if (modal) showMessage(modalMessage, error.message);
+    else showMessage(message, error.message);  // e.g. approving after the form was closed
+    loadQuestions();
   } finally {
     button.disabled = false;
   }
@@ -338,8 +367,9 @@ function setLevelButton(value) {
   document.querySelectorAll("#level-buttons button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === value)));
 }
 
-document.getElementById("reset-filters-btn").addEventListener("click", () => {
+document.getElementById("reset-filters-btn").addEventListener("click", async () => {
   for (const element of Object.values(filters)) element.value = "";
+  filters.aircraft_type.dispatchEvent(new Event("change"));  // reloads the ATA / sub-chapter lists
   level = "";
   setLevelButton("");
   reload();
@@ -351,7 +381,9 @@ document.addEventListener("keydown", (event) => {
 });
 
 let searchTimer;
+const LINKED_FILTERS = [filters.aircraft_type, filters.ata_chapter, filters.ata_sub_chapter];  // reload via linkMasterSelects
 for (const element of Object.values(filters)) {
+  if (LINKED_FILTERS.includes(element)) continue;
   element.addEventListener(element.tagName === "INPUT" ? "input" : "change", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(reload, element.tagName === "INPUT" ? 300 : 0);
@@ -367,13 +399,13 @@ async function setup() {
   if (!user) return;
   if (user.role === "student") return (location.href = homePageFor(user.role));
 
-  const isExaminer = user.role === "examiner";
-  document.getElementById("new-btn").hidden = !isExaminer;
-  document.getElementById("generator-link").hidden = isExaminer;
-  if (!isExaminer) {
+  isManager = user.role === "exam_manager";
+  document.getElementById("new-btn").hidden = false;
+  document.getElementById("generator-link").hidden = !isManager;
+  if (isManager) {
     filters.status.value = "draft"; // Exam Manager starts with the review queue
     document.getElementById("filter-examiner-label").hidden = false;
-    document.getElementById("filter-grid").classList.replace("lg:grid-cols-4", "lg:grid-cols-5");
+    document.getElementById("filter-grid").classList.replace("lg:grid-cols-5", "lg:grid-cols-6");
     const examiners = await api("GET", "/accounts?role=examiner");
     filters.created_by.innerHTML = `<option value="">All examiners</option>` +
       examiners.map((e) => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join("");
@@ -381,16 +413,22 @@ async function setup() {
 
   await Promise.all([
     fillMasterSelect(filters.aircraft_type, "aircraft-types", "All aircraft", false),
-    fillMasterSelect(filters.ata_chapter, "ata-chapters", "All ATA chapters", false),
     fillMasterSelect(form.elements.aircraft_type, "aircraft-types", "Select…"),
-    fillMasterSelect(form.elements.ata_chapter, "ata-chapters", "Select…"),
   ]);
+  const filterMaster = linkMasterSelects({
+    aircraft: filters.aircraft_type, ata: filters.ata_chapter, sub: filters.ata_sub_chapter,
+    ataLabel: "All ATA chapters", subLabel: "All sub-chapters", activeOnly: false, requireParent: false, onChange: reload,
+  });
+  await filterMaster.setValues("", "", "");
+  formMaster = linkMasterSelects({
+    aircraft: form.elements.aircraft_type, ata: form.elements.ata_chapter, sub: form.elements.ata_sub_chapter,
+  });
   fillLevelSelect(form.elements.level, "Select…");
   reload();
 
   // Links from the question detail page: ?edit=ID or ?version=ID
   const editId = getParam("edit") || getParam("version");
-  if (editId && isExaminer) {
+  if (editId) {
     const q = await api("GET", `/questions/${editId}`);
     openModal(getParam("edit") ? "edit" : "version", q);
   }

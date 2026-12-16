@@ -1,14 +1,40 @@
+// Master Data: aircraft types, ATA chapters (per aircraft) and ATA sub-chapters (per ATA chapter).
+// The parent bar chooses the aircraft / ATA chapter: it filters the list AND is the parent of new items.
+
 const typeSelect = document.getElementById("master-type");
 const rows = document.getElementById("rows");
 const addForm = document.getElementById("add-form");
 const addMessage = document.getElementById("add-message");
 const listMessage = document.getElementById("list-message");
+const parentAircraft = document.getElementById("parent-aircraft");
+const parentAta = document.getElementById("parent-ata");
+
+const TYPES = {
+  "aircraft-types": { title: "Add Aircraft Type", code: "e.g. A330", name: "e.g. Airbus A330-300", parents: [] },
+  "ata-chapters": { title: "Add ATA Chapter", code: "e.g. 21", name: "e.g. Air Conditioning", parents: ["aircraft_type"] },
+  "ata-sub-chapters": { title: "Add ATA Sub-chapter", code: "e.g. 21-50", name: "e.g. Cooling", parents: ["aircraft_type", "ata_chapter"] },
+};
+
+function currentType() {
+  return TYPES[typeSelect.value];
+}
+
+function parentValues() {
+  return { aircraft_type: parentAircraft.value, ata_chapter: parentAta.value };
+}
 
 async function loadItems() {
+  const parents = currentType().parents;
+  const headers = [...parents.map((p) => (p === "aircraft_type" ? "Aircraft" : "ATA")), "Code", "Name", "Status"];
+  document.getElementById("table-head").innerHTML =
+    headers.map((h) => `<th>${h}</th>`).join("") + '<th class="text-right">Actions</th>';
   try {
-    const items = await api("GET", `/master/${typeSelect.value}?active_only=false`);
+    const query = new URLSearchParams({ active_only: false });
+    for (const field of parents) if (parentValues()[field]) query.set(field, parentValues()[field]);
+    const items = await api("GET", `/master/${typeSelect.value}?${query}`);
     rows.innerHTML = items.map((item) => `
       <tr>
+        ${parents.map((field) => `<td class="code text-on-surface-variant">${escapeHtml(item[field])}</td>`).join("")}
         <td class="code">${escapeHtml(item.code)}</td>
         <td>${escapeHtml(item.name)}</td>
         <td>${item.is_active
@@ -22,7 +48,7 @@ async function loadItems() {
             </button>
           </div>
         </td>
-      </tr>`).join("") || emptyRow(4, "No data yet");
+      </tr>`).join("") || emptyRow(headers.length + 1, "No data yet");
   } catch (error) {
     showMessage(listMessage, error.message);
   }
@@ -30,11 +56,13 @@ async function loadItems() {
 
 addForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const parents = currentType().parents;
+  if (parents.includes("aircraft_type") && !parentAircraft.value) return showMessage(addMessage, "Choose the Aircraft Type first.");
+  if (parents.includes("ata_chapter") && !parentAta.value) return showMessage(addMessage, "Choose the ATA Chapter first.");
   try {
-    const item = await api("POST", `/master/${typeSelect.value}`, {
-      code: document.getElementById("new-code").value,
-      name: document.getElementById("new-name").value,
-    });
+    const body = { code: document.getElementById("new-code").value, name: document.getElementById("new-name").value };
+    for (const field of parents) body[field] = parentValues()[field];
+    const item = await api("POST", `/master/${typeSelect.value}`, body);
     showMessage(addMessage, `${item.code} added.`, "success");
     addForm.reset();
     loadItems();
@@ -62,18 +90,43 @@ rows.addEventListener("click", async (event) => {
   }
 });
 
-const PLACEHOLDERS = {
-  "aircraft-types": ["Add Aircraft Type", "e.g. A330", "e.g. Airbus A330-300"],
-  "ata-chapters": ["Add ATA Chapter", "e.g. 21", "e.g. Air Conditioning"],
-};
+/** Show the parent selects that the chosen type needs. */
+function showParents() {
+  const parents = currentType().parents;
+  document.getElementById("parent-bar").hidden = parents.length === 0;
+  document.getElementById("parent-ata-label").hidden = !parents.includes("ata_chapter");
+  document.getElementById("parent-hint").textContent = parents.includes("ata_chapter")
+    ? "New sub-chapters are added to this ATA chapter. The list shows the chosen aircraft / chapter (empty = all)."
+    : "New ATA chapters are added to this aircraft. The list shows the chosen aircraft (empty = all).";
+}
 
 typeSelect.addEventListener("change", () => {
   showMessage(addMessage, "");
-  const [title, codeHint, nameHint] = PLACEHOLDERS[typeSelect.value];
-  document.getElementById("add-master-heading").textContent = title;
-  document.getElementById("new-code").placeholder = codeHint;
-  document.getElementById("new-name").placeholder = nameHint;
+  const type = currentType();
+  document.getElementById("add-master-heading").textContent = type.title;
+  document.getElementById("new-code").placeholder = type.code;
+  document.getElementById("new-name").placeholder = type.name;
+  showParents();
   loadItems();
 });
 
-initPage("exam_manager").then((user) => user && loadItems());
+async function setup() {
+  const user = await initPage("exam_manager");
+  if (!user) return;
+  await fillMasterSelect(parentAircraft, "aircraft-types", "All aircraft", false);
+  const linked = linkMasterSelects({
+    aircraft: parentAircraft, ata: parentAta, ataLabel: "All ATA chapters", activeOnly: false, onChange: loadItems,
+  });
+  await linked.setValues("", "", "");
+  // Reload the aircraft list when switching type (a new aircraft may have been added).
+  typeSelect.addEventListener("change", async () => {
+    if (typeSelect.value === "aircraft-types") return;
+    const keep = parentAircraft.value;
+    await fillMasterSelect(parentAircraft, "aircraft-types", "All aircraft", false);
+    await linked.setValues(keep, parentAta.value, "");
+  });
+  showParents();
+  loadItems();
+}
+
+setup();

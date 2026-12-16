@@ -155,30 +155,31 @@ Semua endpoint **wajib login**, kecuali `POST /auth/login`.
 Tidak ada hapus akun — pakai `is_active = false`.
 
 ### Master Data
-`{type}` = `aircraft-types` / `ata-chapters` / `levels`
+`{type}` = `aircraft-types` / `ata-chapters` / `ata-sub-chapters` (hierarki aircraft → ATA → sub-chapter)
 
 | Method | Endpoint | Body | Akses |
 |---|---|---|---|
-| GET | `/master/{type}` | query: `active_only` (default `true`) | semua user |
-| POST | `/master/{type}` | `{ code, name }` | Exam Manager |
+| GET | `/master/{type}` | query: `active_only` (default `true`), `aircraft_type` (ATA & sub), `ata_chapter` (sub) | semua user |
+| POST | `/master/{type}` | `{ code, name, aircraft_type?, ata_chapter? }` — `aircraft_type` wajib untuk ATA & sub, `ata_chapter` wajib untuk sub | Exam Manager |
 | PUT | `/master/{type}/{id}` | `{ name, is_active }` | Exam Manager |
 
 ### Questions
 | Method | Endpoint | Body | Akses |
 |---|---|---|---|
-| POST | `/questions` | `{ code, question_text, options, correct_answer, aircraft_type, ata_chapter, level, previous_version_id? }` | Examiner |
-| GET | `/questions` | query: `status, aircraft_type, ata_chapter, level, created_by, search, page, page_size` | Examiner (miliknya saja), Exam Manager (semua) |
+| GET | `/questions/grammar-checklist` | — → `[{key, label}]` | semua user |
+| POST | `/questions` | `{ code?, question_text, options, correct_answer, aircraft_type, ata_chapter, ata_sub_chapter, level, reference?, previous_version_id? }` — selalu `draft`; `code` diabaikan untuk Examiner | Examiner, Exam Manager |
+| GET | `/questions` | query: `status, aircraft_type, ata_chapter, ata_sub_chapter, level, created_by, search, page, page_size` | Examiner (miliknya saja), Exam Manager (semua) |
 | GET | `/questions/{id}` | — | Examiner (miliknya), Exam Manager |
-| PUT | `/questions/{id}` | sama seperti POST (tanpa `previous_version_id`) | Examiner pemilik |
+| PUT | `/questions/{id}` | sama seperti POST (tanpa `previous_version_id`) | Examiner pemilik, Exam Manager |
 | DELETE | `/questions/{id}` | — | Examiner pemilik |
-| POST | `/questions/{id}/image` | multipart, field `file` | Examiner pemilik |
-| DELETE | `/questions/{id}/image` | — | Examiner pemilik |
+| POST | `/questions/{id}/image` | multipart, field `file` | Examiner pemilik, Exam Manager |
+| DELETE | `/questions/{id}/image` | — | Examiner pemilik, Exam Manager |
 | GET | `/questions/{id}/log` | — | Examiner (miliknya), Exam Manager |
-| PUT | `/questions/{id}/approve` | — | Exam Manager |
+| PUT | `/questions/{id}/approve` | `{ code, grammar_checklist }` — semua key checklist wajib; `code` wajib (versi baru: kode terkunci) | Exam Manager |
 | PUT | `/questions/{id}/request-revision` | `{ revision_note }` | Exam Manager |
 | PUT | `/questions/{id}/retire` | — | Exam Manager |
 
-- `code` wajib diisi user dan unik di antara soal yang belum `retired`. Versi baru otomatis memakai kode soal lama (lihat `AGENT.md`).
+- `code` diisi Exam Manager (paling lambat saat approve) dan unik di antara soal yang belum `retired`; Examiner tidak pernah mengisinya. Versi baru otomatis memakai kode soal lama (lihat `AGENT.md`).
 - `GET /questions` mengembalikan `{ items, total, page, page_size }`. Default `page=1`, `page_size=20`, maksimal 100.
 - Setiap question di response menyertakan `image_url` (contoh `/media/question_images/15/abc.png`, atau `null`).
 - Aturan status, validasi, dan gambar: lihat `AGENT.md`.
@@ -187,7 +188,7 @@ Tidak ada hapus akun — pakai `is_active = false`.
 | Method | Endpoint | Body | Akses |
 |---|---|---|---|
 | GET | `/questions/import-template` | — | Examiner, Exam Manager |
-| POST | `/questions/import` | multipart, field `file` (.xlsx, max 10 MB) | Examiner (→ `draft`), Exam Manager (→ `approved`) |
+| POST | `/questions/import` | multipart, field `file` (.xlsx, max 10 MB) | Examiner (→ `draft`, kolom `code` diabaikan), Exam Manager (→ `approved`, `code` wajib) |
 | GET | `/questions/export` | query: filter sama seperti `GET /questions` | Examiner (miliknya), Exam Manager (semua) |
 
 - Router Excel didaftarkan **sebelum** router questions di `main.py` (kalau tidak, `/questions/export` dibaca sebagai `/questions/{id}`).
@@ -354,6 +355,18 @@ Keputusan user (Des 2026) setelah membandingkan dengan aplikasi referensi `bank-
 - [x] Halaman **Exam Generator** (mode rule-based / manual, rule builder + stok live, data sesi, preview + Reshuffle/Pick per soal)
 - [x] Menu disesuaikan; halaman detail soal & detail sesi tetap
 - [x] Simulasi browser (Playwright + Edge) diperbarui & lulus
+
+## Fase 2.6 — Master data bertingkat + review grammar
+
+> ⚠️ Struktur database berubah (`ata_chapter.aircraft_type`, tabel baru `ata_sub_chapter`, `question.ata_sub_chapter`, `question.code` nullable). Tidak ada migration tool: hapus `storage/lms.db` lalu `init-db` ulang (database user hanya berisi data uji).
+
+- [x] ATA chapter milik aircraft (kode unik per aircraft); tabel `ata_sub_chapter` (milik ATA chapter); halaman Master Data 3 tipe + pilihan parent
+- [x] `question.ata_sub_chapter` wajib; form soal berurutan Aircraft → ATA → Sub-chapter → Level (dropdown bertingkat); filter & export per sub-chapter
+- [x] Generator, blueprint & pengacakan tetap per ATA chapter; ATA di blueprint/generator mengikuti aircraft
+- [x] Examiner tidak mengisi kode soal; Exam Manager mengisi kode + checklist grammar saat approve (dialog Approve); checklist tercatat di `question_log`
+- [x] Exam Manager bisa input/edit soal (soal baru langsung lewat dialog approve) dan membuat versi baru
+- [x] Excel: kolom `ata_sub_chapter`; `code` hanya untuk import Exam Manager; sheet Master Data per kombinasi
+- [x] Test backend disesuaikan + test baru (master bertingkat, approve/checklist/kode, input manager, import)
 
 ## Fase 3 — LMS Penuh (belum dibahas)
 

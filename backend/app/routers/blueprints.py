@@ -16,14 +16,13 @@ from ..errors import AppError
 from ..models import (
     Account,
     AircraftType,
-    AtaChapter,
     BlueprintDetail,
     ExamBlueprint,
     Question,
     QuestionStatus,
     Role,
 )
-from .master import require_active_master, require_level
+from .master import require_active_master, require_ata, require_level
 
 router = APIRouter(
     prefix="/blueprints",
@@ -126,7 +125,7 @@ def clean_input(session: Session, data: BlueprintInput) -> tuple[str, str, list[
     details = []
     seen = set()
     for row in data.details:
-        ata = require_active_master(session, AtaChapter, row.ata_chapter, "ATA chapter")
+        ata = require_ata(session, aircraft_type, row.ata_chapter)
         level = require_level(row.level)
         if row.question_count < 1:
             raise AppError("VALIDATION_ERROR", f"ATA {ata} / level {level}: number of questions must be at least 1", 422)

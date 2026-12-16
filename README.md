@@ -31,8 +31,10 @@ To stop the server, close the window (or press `Ctrl+C`).
 
 ### First steps in the application
 1. Log in as Exam Manager (ID number + password).
-2. **Master Data**: add aircraft types and ATA chapters (levels are fixed: 1 Easy, 2 Medium, 3 Hard).
+2. **Master Data**: add aircraft types, then the ATA chapters of each aircraft, then the ATA sub-chapters of each chapter (levels are fixed: 1 Easy, 2 Medium, 3 Hard).
 3. **Accounts**: add the examiners (they log in with their ID number only).
+   Examiners enter questions without a question code; the Exam Manager approves each question with the
+   grammar checklist and types the question code in the Approve dialog.
 4. Optional — migrate existing questions: **Excel → Download Import Template**, fill it, then **Import Excel** (as Exam Manager the questions are approved immediately).
 5. Make an exam: **Exam Generator** → rules (or manual pick) → Generate → **Continue: participants & open**.
 

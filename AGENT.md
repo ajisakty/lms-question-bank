@@ -50,8 +50,8 @@ Jangka panjang: project ini akan berkembang jadi LMS penuh (ujian online untuk s
 - Exam Manager **wajib** password karena punya hak approve & kelola akun. Examiner/Student tanpa password karena lingkungan offline dan akses fisik ruangan sudah terbatas.
 - Akun Exam Manager pertama (dan tambahan) dibuat lewat CLI, contoh: `lms-server.exe create-manager` → minta `id_number`, `name`, password (input tersembunyi + konfirmasi). Exam Manager **tidak** bisa membuat akun Exam Manager lain lewat UI di fase 1.
 
-**Examiner**: input soal baru, import soal dari Excel, upload gambar opsional, edit soal miliknya yang berstatus `draft`/`needs_revision`, membuat versi baru dari soal `approved`, export soal miliknya.
-**Exam Manager**: review soal (approve / request revision), retire soal approved, import soal (langsung `approved`, untuk migrasi bank soal lama), export semua soal, kelola akun Examiner, kelola master data.
+**Examiner**: input soal baru (**tanpa kode soal**), import soal dari Excel, upload gambar opsional, edit soal miliknya yang berstatus `draft`/`needs_revision`, membuat versi baru dari soal `approved`, export soal miliknya.
+**Exam Manager**: input & edit soal (semua soal `draft`/`needs_revision`, termasuk milik Examiner, mis. untuk membetulkan typo), membuat versi baru, review soal (approve dengan **checklist grammar + mengisi kode soal**, request revision), retire soal approved, import soal (langsung `approved`, untuk migrasi bank soal lama), export semua soal, kelola akun Examiner, kelola master data. Exam Manager **tidak** menghapus soal.
 
 ## Skema Database (Fase 1)
 
@@ -68,31 +68,35 @@ Semua datetime disimpan dalam **UTC** (timezone-aware), dikonversi ke waktu loka
 | is_active | bool, default true | akun nonaktif tidak bisa login. Akun **tidak pernah dihapus** (karena direferensikan FK) |
 | created_at | datetime | |
 
-### Tabel master data: `aircraft_type`, `ata_chapter`
+### Tabel master data: `aircraft_type`, `ata_chapter`, `ata_sub_chapter`
 > Fase 2.5: master data `level` **dihapus** — level sekarang pilihan tetap 1/2/3 (lihat tabel `question`).
+> Fase 2.6: ATA chapter **milik satu aircraft type**, dan ada tingkat baru **ATA sub-chapter** (milik satu ATA chapter).
 
-Keduanya struktur sama, dikelola Exam Manager, ditampilkan sebagai **dropdown** di form soal.
+Hierarki: **Aircraft Type → ATA Chapter → ATA Sub-chapter**. Dikelola Exam Manager, ditampilkan sebagai **dropdown bertingkat** di form soal (pilih aircraft dulu, lalu ATA milik aircraft itu, lalu sub-chapter milik ATA itu).
 
 | Field | Tipe | Keterangan |
 |---|---|---|
 | id | int PK | |
-| code | varchar, unique | nilai yang disimpan di tabel `question`, contoh: `A320` / `21` / `B1`. **Tidak bisa diubah** setelah dibuat |
-| name | varchar | label tampilan, contoh: `Airbus A320` / `Air Conditioning` / `Category B1` |
+| aircraft_type | varchar | hanya `ata_chapter` & `ata_sub_chapter`: aircraft pemiliknya |
+| ata_chapter | varchar | hanya `ata_sub_chapter`: ATA chapter pemiliknya |
+| code | varchar | nilai yang disimpan di tabel lain, contoh: `A330` / `21` / `21-50`. **Tidak bisa diubah** setelah dibuat. Unik: aircraft → global; ATA → per aircraft (`21` boleh ada di A330 dan B777); sub-chapter → per (aircraft, ATA) |
+| name | varchar | label tampilan, contoh: `Airbus A330` / `Air Conditioning` / `Cooling` |
 | is_active | bool, default true | master nonaktif tidak muncul di dropdown soal baru, tapi soal lama tetap valid. Master data **tidak dihapus**, cukup dinonaktifkan |
 
-Format `code`: huruf besar, angka, `_` dan `-` saja (otomatis diubah ke huruf besar).
+Format `code`: huruf besar, angka, `_` dan `-` saja (otomatis diubah ke huruf besar). Validasi soal/blueprint memakai `require_ata()` / `require_sub_chapter()` di `routers/master.py` (cek ada, aktif, dan milik parent yang benar).
 
 ### Tabel `question`
 | Field | Tipe | Keterangan |
 |---|---|---|
 | id | **int PK autoincrement** | ID teknis, stabil, dipakai semua FK |
-| code | varchar, index (BUKAN unique di database) | kode soal, **diisi manual oleh user, wajib**, maks. 50 karakter. Lihat aturan kode soal di bawah |
+| code | varchar, nullable, index (BUKAN unique di database) | kode soal, **diisi Exam Manager saat approve** (kosong selama `draft`/`needs_revision`), maks. 50 karakter. Lihat aturan kode soal di bawah |
 | question_text | text | |
 | options | JSON | `{"A": "...", "B": "...", "C": "..."}` — 3 atau 4 key, BUKAN kolom terpisah |
 | correct_answer | char(1) | harus salah satu key di `options` |
 | option_count | int | 3 atau 4 — **dihitung server** dari jumlah key `options`, tidak dikirim client |
 | aircraft_type | varchar | harus ada & aktif di master `aircraft_type.code` |
-| ata_chapter | varchar | harus ada & aktif di master `ata_chapter.code` |
+| ata_chapter | varchar | harus ada & aktif di master `ata_chapter` **milik aircraft_type ini** |
+| ata_sub_chapter | varchar | **wajib**, harus ada & aktif di master `ata_sub_chapter` milik (aircraft_type, ata_chapter) ini. Generator, blueprint & pengacakan tetap per **chapter** |
 | level | int | **pilihan tetap**: `1` = Easy, `2` = Medium, `3` = Hard (tingkat kesulitan, mengikuti aplikasi referensi). Bukan master data |
 | reference | text, nullable | referensi sumber soal, contoh `AMM 21-51-00` / `TM Chapter 3` (opsional). Untuk Examiner & Exam Manager, **tidak pernah dikirim ke student** |
 | image | varchar (path relatif), nullable | path file gambar aktif, **bukan** blob. Lihat aturan gambar |
@@ -117,7 +121,7 @@ Format `code`: huruf besar, angka, `_` dan `-` saja (otomatis diubah ke huruf be
 | performed_by | FK → account | siapa yang melakukan aksi |
 | performed_at | datetime | |
 | data_before | JSON, nullable | snapshot seluruh field `question` SEBELUM aksi (NULL untuk `create` dan `import`) |
-| data_after | JSON | snapshot seluruh field `question` SESUDAH aksi |
+| data_after | JSON | snapshot seluruh field `question` SESUDAH aksi. Untuk `approve` ditambah `grammar_checklist` (key checklist yang dicentang) |
 
 **Aturan:** setiap endpoint yang mengubah `question` WAJIB insert 1 baris `question_log` **dalam transaksi database yang sama** dengan perubahan question (kalau salah satu gagal, keduanya rollback).
 
@@ -138,11 +142,11 @@ Tabel ini adalah aturan resmi (diagram di atas hanya ringkasan):
 
 | Dari | Aksi | Ke | Oleh |
 |---|---|---|---|
-| — | create | `draft` | Examiner |
+| — | create | `draft` (Exam Manager langsung lanjut ke approve, lihat di bawah) | Examiner / Exam Manager |
 | — | import | `draft` (oleh Examiner) / **`approved`** (oleh Exam Manager) | Examiner / Exam Manager |
-| `draft` | edit | `draft` | Examiner pemilik |
-| `needs_revision` | edit | **`draft`** (otomatis, supaya masuk lagi ke antrian review) | Examiner pemilik |
-| `draft` | approve | `approved` | Exam Manager |
+| `draft` | edit | `draft` | Examiner pemilik / Exam Manager |
+| `needs_revision` | edit | **`draft`** (otomatis, supaya masuk lagi ke antrian review) | Examiner pemilik / Exam Manager |
+| `draft` | approve (checklist grammar lengkap + kode soal) | `approved` | Exam Manager |
 | `draft` | request-revision | `needs_revision` | Exam Manager |
 | `approved` | retire | `retired` | Exam Manager |
 | `draft` | delete | (hapus permanen) | Examiner pemilik |
@@ -151,24 +155,28 @@ Transisi lain apa pun → error `INVALID_STATUS_TRANSITION` (409). Contoh: appro
 
 ### Soal `approved` bersifat immutable
 - Soal `approved` **tidak bisa diedit dan tidak bisa dihapus**. Alasannya: di fase LMS, `session_question` dan `answer` merujuk ke `question.id` — kalau isinya berubah, hasil ujian lama jadi tidak valid.
-- Untuk memperbaiki soal approved, Examiner membuat **versi baru**: `POST /questions` dengan `previous_version_id` = id soal lama. Versi baru mulai dari `draft` dan melewati alur review normal. Kalau soal lama punya gambar, versi baru cukup **memakai path gambar yang sama** (tidak perlu menyalin file). Examiner tetap bisa mengganti gambarnya.
+- Untuk memperbaiki soal approved, Examiner (atau Exam Manager) membuat **versi baru**: `POST /questions` dengan `previous_version_id` = id soal lama. Versi baru mulai dari `draft` dan melewati alur review normal. Kalau soal lama punya gambar, versi baru cukup **memakai path gambar yang sama** (tidak perlu menyalin file). Examiner tetap bisa mengganti gambarnya.
 - Saat versi baru di-**approve**, soal lama **otomatis** berubah ke `retired` (dalam transaksi yang sama, tercatat di `question_log` dengan action `retire`).
 - Exam Manager juga bisa me-retire soal approved secara manual.
 - Soal `retired` tetap tersimpan selamanya, tidak dipakai untuk generate ujian, tapi tetap bisa dilihat & dicari.
 
-### Kode soal (`question.code`)
-- **Diisi manual oleh user dan wajib** (user sudah punya kode soal sendiri dari bank soal lama). Tidak ada format wajib; maks. 50 karakter, spasi di awal/akhir dibuang.
+### Kode soal (`question.code`) & checklist grammar
+- **Hanya Exam Manager yang tahu dan mengisi kode soal.** Examiner tidak pernah melihat field kode di form; kode yang dikirim Examiner diabaikan server. Soal Examiner berstatus `draft` dengan `code = NULL` (UI menampilkan "No code yet · #id").
+- **Approve wajib**: (1) semua item **checklist grammar** dicentang (`GRAMMAR_CHECKLIST` di `models.py`, juga `GET /api/questions/grammar-checklist`), dan (2) **kode soal** diisi. Body: `PUT /questions/{id}/approve {code, grammar_checklist}`. Checklist dicatat di `question_log` (`data_after.grammar_checklist`).
+- Exam Manager boleh mengisi kode lebih awal (saat input/edit soal); saat approve kode itu muncul sudah terisi.
+- Soal yang **dibuat Exam Manager** langsung approved: UI menyimpan sebagai `draft` (+ upload gambar), lalu langsung membuka dialog approve (checklist + kode). Kalau dialog dibatalkan, soal tetap `draft`.
+- Tidak ada format wajib; maks. 50 karakter, spasi di awal/akhir dibuang.
 - **Unik di antara soal yang belum `retired`** (lintas semua Examiner). Kode soal yang sudah `retired` boleh dipakai lagi.
-- **Versi baru memakai kode yang SAMA** dengan soal yang digantikannya (kode disalin server, tidak bisa diubah). Ini sengaja, supaya analisis hasil ujian per kode soal tetap nyambung antar versi. Karena itu hanya boleh ada 1 versi baru yang pending per soal.
-- Soal `draft`/`needs_revision` biasa (bukan versi baru) boleh diganti kodenya saat edit, selama tetap unik.
-- Karena aturan di atas, keunikan dicek di aplikasi (`check_code_available()`), bukan unique constraint database.
+- **Versi baru memakai kode yang SAMA** dengan soal yang digantikannya (kode disalin server saat versi dibuat, tidak bisa diubah, juga tidak saat approve). Ini sengaja, supaya analisis hasil ujian per kode soal tetap nyambung antar versi. Karena itu hanya boleh ada 1 versi baru yang pending per soal.
+- Karena aturan di atas, keunikan dicek di aplikasi (`check_code_available()`, kode kosong selalu boleh), bukan unique constraint database.
 
 ### Import & export Excel
-- Template `.xlsx` didownload dari aplikasi (tombol "Download Import Template"), jadi user tidak perlu mencari file template. Isinya 3 sheet: `Questions` (header kolom), `Instructions` (cara isi), `Master Data` (daftar kode master data aktif).
-- Kolom: `code, aircraft_type, ata_chapter, level, question_text, option_a, option_b, option_c, option_d, correct_answer, reference`. `option_d` kosong = soal 3 opsi. `level` = 1, 2 atau 3. `reference` opsional.
+- Template `.xlsx` didownload dari aplikasi (tombol "Download Import Template"), jadi user tidak perlu mencari file template. Isinya 3 sheet: `Questions` (header kolom), `Instructions` (cara isi), `Master Data` (satu baris per kombinasi aktif aircraft / ATA / sub-chapter, plus daftar level).
+- Kolom: `code, aircraft_type, ata_chapter, ata_sub_chapter, level, question_text, option_a, option_b, option_c, option_d, correct_answer, reference`. `option_d` kosong = soal 3 opsi. `level` = 1, 2 atau 3. `reference` opsional. Kolom `code`, `ata_chapter` & `ata_sub_chapter` di template berformat teks (supaya `21-50` tidak jadi tanggal).
+- `code`: **hanya untuk import Exam Manager** (wajib & unik). Import Examiner mengabaikan kolom ini (boleh tidak ada).
 - Import **all-or-nothing**: kalau ada 1 baris salah, tidak ada yang disimpan, dan semua error dikembalikan per nomor baris.
 - Validasi sama persis dengan form (master data aktif, kode unik — termasuk duplikat di dalam file yang sama).
-- Status hasil import: oleh **Exam Manager → `approved`** (migrasi bank soal lama yang sudah terverifikasi); oleh **Examiner → `draft`** (perlu review). Tercatat di `question_log` dengan action `import`.
+- Status hasil import: oleh **Exam Manager → `approved`** (migrasi bank soal lama yang sudah terverifikasi; dengan meng-import, Exam Manager menyatakan grammar tiap baris sudah dicek); oleh **Examiner → `draft`** tanpa kode (perlu review + kode saat approve). Tercatat di `question_log` dengan action `import`.
 - Gambar tidak ikut di-import; di-upload per soal setelahnya.
 - Export memakai filter yang sama dengan list soal (Examiner hanya soal miliknya). Kolom sama dengan template + kolom info (`status, image, created_by, approved_at`) yang diabaikan saat import. Teks yang diawali `=` disimpan sebagai teks, bukan rumus Excel.
 
@@ -176,7 +184,7 @@ Transisi lain apa pun → error `INVALID_STATUS_TRANSITION` (409). Contoh: appro
 - `options` harus 3 atau 4 key, key harus berurutan persis `A,B,C` atau `A,B,C,D`. Value tidak boleh kosong (setelah trim) dan tidak boleh duplikat.
 - `correct_answer` harus salah satu key di `options`.
 - `option_count` dihitung server, tidak diterima dari client.
-- `aircraft_type`, `ata_chapter` harus ada di master data dan `is_active = true` (untuk create & edit). `level` harus 1, 2 atau 3.
+- `aircraft_type`, `ata_chapter`, `ata_sub_chapter` harus ada di master data, `is_active = true`, dan saling cocok (ATA milik aircraft itu, sub-chapter milik ATA itu) — untuk create & edit. `level` harus 1, 2 atau 3.
 - `question_text` tidak boleh kosong.
 
 ### Gambar soal
@@ -206,7 +214,7 @@ Student:      login ──► pilih ujian ──► halaman persiapan (catatan +
 | Tabel | Field | Catatan |
 |---|---|---|
 | `exam_blueprint` | id, name, aircraft_type, is_active, created_by, created_at | kriteria ujian; bisa dipakai berkali-kali |
-| `blueprint_detail` | id, blueprint_id, label, ata_chapter, level, question_count | 1 aturan = 1 baris. `label` opsional (default otomatis `ATA 21 · Level 2`). Kombinasi ATA + level unik per blueprint |
+| `blueprint_detail` | id, blueprint_id, label, ata_chapter, level, question_count | 1 aturan = 1 baris. `label` opsional (default otomatis `ATA 21 · Level 2`). Kombinasi ATA + level unik per blueprint. ATA harus milik aircraft blueprint |
 | `exam_session` | id, blueprint_id (nullable — sesi dengan soal pilihan manual boleh tanpa blueprint), aircraft_type, title, exam_number, course_code, status, question_count, duration_seconds, generated_at, opened_at, closed_at, created_by, created_at | 1 pelaksanaan ujian |
 | `session_question` | id, session_id, question_id, ata_chapter | soal hasil generate, SAMA untuk semua peserta |
 | `participant_session` | id, session_id, account_id (student), status, started_at, deadline_at, submitted_at, submit_type, device_token | 1 peserta di 1 sesi |

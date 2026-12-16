@@ -1,16 +1,19 @@
 const questionId = getParam("id");
 const message = document.getElementById("message");
 let user = null;
+let question = null;
 
 // Fields that are not interesting to show in the history
-const HIDDEN_LOG_FIELDS = ["updated_at", "created_at", "id", "created_by"];
+const HIDDEN_LOG_FIELDS = ["updated_at", "created_at", "id", "created_by", "grammar_checklist"];
+let checklistLabels = null;  // key -> label, loaded once
 
 function renderQuestion(q) {
-  document.title = `${q.code} — LMS Question Bank`;
-  document.getElementById("q-code").textContent = q.code;
+  question = q;
+  document.title = `${questionLabel(q)} — LMS Question Bank`;
+  document.getElementById("q-code").textContent = questionLabel(q);
   document.getElementById("q-status").innerHTML = statusBadge(q.status);
   document.getElementById("q-meta").innerHTML =
-    `${escapeHtml(q.aircraft_type)} · ATA ${escapeHtml(q.ata_chapter)} · ${levelLabel(q.level)} · by ${escapeHtml(q.created_by_name)} · updated ${formatDate(q.updated_at)}` +
+    `${escapeHtml(q.aircraft_type)} · ATA ${escapeHtml(q.ata_chapter)} › ${escapeHtml(q.ata_sub_chapter)} · ${levelLabel(q.level)} · by ${escapeHtml(q.created_by_name)} · updated ${formatDate(q.updated_at)}` +
     (q.previous_version_id
       ? ` · <a class="link" href="/question-detail.html?id=${q.previous_version_id}">new version of question #${q.previous_version_id}</a>` : "");
   document.getElementById("q-text").textContent = q.question_text;
@@ -59,11 +62,17 @@ function renderActions(q) {
       buttons.push(`<a class="btn-secondary text-primary" href="/question-bank.html?version=${q.id}">Create New Version</a>`);
     }
   } else if (user.role === "exam_manager") {
+    if (q.status === "draft") buttons.push('<button class="btn-success" data-action="approve">Approve</button>');
+    if (["draft", "needs_revision"].includes(q.status)) {
+      buttons.push(`<a class="btn-secondary text-primary" href="/question-bank.html?edit=${q.id}">Edit</a>`);
+    }
     if (q.status === "draft") {
-      buttons.push('<button class="btn-success" data-action="approve">Approve</button>');
       buttons.push('<button class="btn-secondary border-revision text-revision hover:bg-revision-container" data-action="request-revision">Request Revision</button>');
     }
-    if (q.status === "approved") buttons.push('<button class="btn-secondary text-retired hover:bg-retired-container" data-action="retire">Retire</button>');
+    if (q.status === "approved") {
+      buttons.push(`<a class="btn-secondary text-primary" href="/question-bank.html?version=${q.id}">Create New Version</a>`);
+      buttons.push('<button class="btn-secondary text-retired hover:bg-retired-container" data-action="retire">Retire</button>');
+    }
   }
   document.getElementById("actions").innerHTML = buttons.join("");
 }
@@ -96,12 +105,16 @@ function renderLog(entries) {
       .filter(() => entry.data_before !== null) // "create" has no before
       .map((field) => `<li><span class="font-mono text-mono-md">${field}</span>: ${formatValue(field, before[field])} → ${formatValue(field, entry.data_after[field])}</li>`)
       .join("");
+    const checklist = entry.action === "approve" && entry.data_after.grammar_checklist
+      ? `<p class="font-body text-body-md text-on-surface-variant">Grammar checklist: ${entry.data_after.grammar_checklist
+        .map((key) => escapeHtml(checklistLabels[key] || key)).join(" · ")} ✓</p>` : "";
     return `<li class="flex flex-col gap-gutter-xs">
       <div class="flex flex-wrap items-center gap-gutter-sm">
         <span class="badge ${LOG_ACTION_STYLES[entry.action] || "badge-neutral"}">${escapeHtml(entry.action.replace("_", " "))}</span>
         <span class="font-label text-label-md text-on-surface">${escapeHtml(entry.performed_by.name)}</span>
         <span class="font-body text-body-md tabular-nums text-on-surface-variant">${formatDate(entry.performed_at)}</span>
       </div>
+      ${checklist}
       ${changes ? `<ul class="flex flex-col gap-gutter-xs break-words font-body text-body-md text-on-surface-variant">${changes}</ul>` : ""}
     </li>`;
   }).join("");
@@ -109,11 +122,13 @@ function renderLog(entries) {
 
 async function load() {
   try {
-    const [question, log] = await Promise.all([
+    const [loaded, log, checklist] = await Promise.all([
       api("GET", `/questions/${questionId}`),
       api("GET", `/questions/${questionId}/log`),
+      checklistLabels ? null : api("GET", "/questions/grammar-checklist"),
     ]);
-    renderQuestion(question);
+    if (checklist) checklistLabels = Object.fromEntries(checklist.map((item) => [item.key, item.label]));
+    renderQuestion(loaded);
     renderLog(log);
   } catch (error) {
     showMessage(message, error.message);
@@ -134,7 +149,9 @@ document.getElementById("actions").addEventListener("click", async (event) => {
       return;
     }
     if (action === "approve") {
-      await api("PUT", `/questions/${questionId}/approve`);
+      const body = await approveDialog(question);
+      if (!body) return;
+      await api("PUT", `/questions/${questionId}/approve`, body);
     } else if (action === "request-revision") {
       const note = await confirmDialog({ title: "Request revision", message: "Tell the examiner what to change.", input: "textarea", inputLabel: "Revision note", confirmLabel: "Request Revision" });
       if (note === null) return;

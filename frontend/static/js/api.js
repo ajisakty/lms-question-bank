@@ -167,12 +167,81 @@ function statusBadge(status) {
   return `<span class="badge ${STATUS_STYLES[status] || "badge-neutral"}">${escapeHtml(STATUS_LABELS[status] || status)}</span>`;
 }
 
-/** Fill a <select> with master data. firstOption = label for an empty choice (optional). */
-async function fillMasterSelect(select, masterType, firstOption, activeOnly = true) {
-  const items = await api("GET", `/master/${masterType}?active_only=${activeOnly}`);
+/**
+ * Fill a <select> with master data. firstOption = label for an empty choice (optional).
+ * params = parent filter, e.g. { aircraft_type: "A330" } or { aircraft_type: "A330", ata_chapter: "21" }.
+ * The same code can exist under several parents (ATA "21" per aircraft): it is listed once.
+ */
+async function fillMasterSelect(select, masterType, firstOption, activeOnly = true, params = {}) {
+  const query = new URLSearchParams({ active_only: activeOnly });
+  Object.entries(params).forEach(([key, value]) => { if (value) query.set(key, value); });
+  const items = await api("GET", `/master/${masterType}?${query}`);
+  const seen = new Set();
+  const unique = items.filter((i) => !seen.has(i.code) && seen.add(i.code));
   select.innerHTML =
     (firstOption ? `<option value="">${escapeHtml(firstOption)}</option>` : "") +
-    items.map((i) => `<option value="${escapeHtml(i.code)}">${escapeHtml(i.code)} — ${escapeHtml(i.name)}</option>`).join("");
+    unique.map((i) => `<option value="${escapeHtml(i.code)}">${escapeHtml(i.code)} — ${escapeHtml(i.name)}</option>`).join("");
+}
+
+/** Select a value; if it is not in the list (e.g. inactive master data) add it as an extra option. */
+function selectValue(select, value) {
+  if (value && ![...select.options].some((o) => o.value === value)) {
+    select.add(new Option(`${value} (inactive)`, value));
+  }
+  select.value = value || "";
+}
+
+/**
+ * Link the Aircraft -> ATA chapter -> ATA sub-chapter selects (sub is optional):
+ * the ATA list only shows the chapters of the chosen aircraft, the sub-chapter list only
+ * those of the chosen chapter. requireParent = child stays disabled until its parent is chosen
+ * (forms); otherwise an empty parent lists every child (filters).
+ * Returns { setValues(aircraft, ata, sub) } to fill the three selects in order.
+ */
+function linkMasterSelects({ aircraft, ata, sub = null, ataLabel = "Select…", subLabel = "Select…", activeOnly = true,
+  requireParent = true, onChange = null }) {
+  async function loadAta() {
+    ata.disabled = requireParent && !aircraft.value;
+    if (ata.disabled) {
+      ata.innerHTML = `<option value="">Select aircraft first</option>`;
+      return;
+    }
+    await fillMasterSelect(ata, "ata-chapters", ataLabel, activeOnly, { aircraft_type: aircraft.value });
+  }
+  async function loadSub() {
+    if (!sub) return;
+    sub.disabled = requireParent && !ata.value;
+    if (sub.disabled) {
+      sub.innerHTML = `<option value="">Select ATA chapter first</option>`;
+      return;
+    }
+    await fillMasterSelect(sub, "ata-sub-chapters", subLabel, activeOnly,
+      { aircraft_type: aircraft.value, ata_chapter: ata.value });
+  }
+  aircraft.addEventListener("change", async () => {
+    await loadAta();
+    await loadSub();
+    if (onChange) onChange();
+  });
+  ata.addEventListener("change", async () => {
+    await loadSub();
+    if (onChange) onChange();
+  });
+  if (sub && onChange) sub.addEventListener("change", onChange);
+  return {
+    async setValues(aircraftValue, ataValue, subValue) {
+      selectValue(aircraft, aircraftValue);
+      await loadAta();
+      selectValue(ata, ataValue);
+      await loadSub();
+      if (sub) selectValue(sub, subValue);
+    },
+  };
+}
+
+/** A question's code, or a placeholder while it has none (the Exam Manager adds it when approving). */
+function questionLabel(q) {
+  return q.code || `No code yet · #${q.id}`;
 }
 
 /** Show an error message plus an optional list of details (e.g. rows from an import or generate). */
@@ -305,5 +374,82 @@ function confirmDialog({ title, message = "", confirmLabel = "OK", cancelLabel =
     document.addEventListener("keydown", onKey);
     document.body.appendChild(box);
     (field_ || submit).focus();
+  });
+}
+
+let grammarChecklistCache = null;
+
+/**
+ * Approve dialog for the Exam Manager: every grammar checklist item must be ticked and the
+ * question code filled in. A new version keeps the code of the question it replaces (read-only).
+ * Resolves to { code, grammar_checklist } or null when cancelled.
+ */
+async function approveDialog(question) {
+  grammarChecklistCache = grammarChecklistCache || await api("GET", "/questions/grammar-checklist");
+  const checklist = grammarChecklistCache;
+  const locked = question.previous_version_id !== null && question.previous_version_id !== undefined;
+  return new Promise((resolve) => {
+    const box = document.createElement("div");
+    box.className = "fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/50 p-gutter-lg";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-labelledby", "approve-title");
+    box.dataset.confirmDialog = "";
+    box.innerHTML = `
+      <form class="flex w-full max-w-lg flex-col gap-gutter-md rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg shadow-xl">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 id="approve-title" class="font-headline text-headline-md text-on-surface">Approve question</h2>
+            <p class="font-body text-body-md text-on-surface-variant">${escapeHtml(questionLabel(question))} · ${escapeHtml(question.aircraft_type)} · ATA ${escapeHtml(question.ata_chapter)} › ${escapeHtml(question.ata_sub_chapter || "")}</p>
+          </div>
+          <button type="button" data-dialog-cancel aria-label="Close dialog" class="rounded p-gutter-xs text-on-surface-variant hover:bg-surface-container-low">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        <fieldset class="flex flex-col gap-gutter-sm rounded border border-outline-variant p-gutter-md">
+          <legend class="px-gutter-xs font-label text-label-md text-on-surface">Grammar checklist (all items required)</legend>
+          ${checklist.map((item) => `
+            <label class="flex cursor-pointer items-start gap-gutter-sm font-body text-body-md text-on-surface">
+              <input type="checkbox" value="${escapeHtml(item.key)}" data-check class="mt-1 h-4 w-4 rounded-sm border-outline text-primary focus:ring-primary">
+              <span>${escapeHtml(item.label)}</span>
+            </label>`).join("")}
+        </fieldset>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md text-on-surface">Question Code</span>
+          <input type="text" maxlength="50" data-code autocomplete="off" placeholder="e.g. A330-21-1-001"
+            class="input font-mono text-mono-md read-only:bg-surface-container-low">
+          <span class="helper">${locked ? "A new version keeps the code of the question it replaces." : "Required and must be unique."}</span>
+        </label>
+        <div class="flex items-center justify-end gap-gutter-sm border-t border-outline-variant pt-gutter-sm">
+          <button type="button" data-dialog-cancel class="btn-secondary">Cancel</button>
+          <button type="submit" class="btn-success">Approve</button>
+        </div>
+      </form>`;
+    const form = box.querySelector("form");
+    const code = box.querySelector("[data-code]");
+    const checks = [...box.querySelectorAll("[data-check]")];
+    const submit = box.querySelector("button[type=submit]");
+    code.value = question.code || "";
+    code.readOnly = locked;
+    const update = () => { submit.disabled = !code.value.trim() || checks.some((c) => !c.checked); };
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    update();
+
+    const close = (result) => {
+      document.removeEventListener("keydown", onKey);
+      box.remove();
+      resolve(result);
+    };
+    const onKey = (event) => { if (event.key === "Escape") close(null); };
+    box.querySelectorAll("[data-dialog-cancel]").forEach((b) => b.addEventListener("click", () => close(null)));
+    box.addEventListener("click", (event) => { if (event.target === box) close(null); });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      close({ code: code.value.trim(), grammar_checklist: checks.map((c) => c.value) });
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(box);
+    (locked ? checks[0] : code).focus();
   });
 }

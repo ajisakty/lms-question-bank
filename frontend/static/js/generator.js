@@ -57,6 +57,19 @@ setupSegmented(document.getElementById("mode-buttons"), setMode);
 
 // ======================= 2a. Rule builder =======================
 
+/** ATA chapters belong to an aircraft: rebuild the ATA options of every row for the chosen aircraft. */
+async function loadAtaOptions(aircraft, rowsContainer) {
+  const temp = document.createElement("select");
+  if (aircraft) await fillMasterSelect(temp, "ata-chapters", "Select…", true, { aircraft_type: aircraft });
+  else temp.innerHTML = '<option value="">Select aircraft first</option>';
+  ataOptions = temp.innerHTML;
+  for (const select of rowsContainer.querySelectorAll('[data-field="ata_chapter"]')) {
+    const value = select.value;
+    select.innerHTML = ataOptions;
+    if (value) selectValue(select, value);
+  }
+}
+
 function addRuleRow(values = {}) {
   const row = document.getElementById("rule-row-template").content.firstElementChild.cloneNode(true);
   row.querySelector('[data-field="ata_chapter"]').innerHTML = ataOptions;
@@ -64,7 +77,7 @@ function addRuleRow(values = {}) {
   if (values.label && values.label !== `ATA ${values.ata_chapter} · Level ${values.level}`) {
     row.querySelector('[data-field="label"]').value = values.label; // keep only custom labels
   }
-  if (values.ata_chapter) row.querySelector('[data-field="ata_chapter"]').value = values.ata_chapter;
+  if (values.ata_chapter) selectValue(row.querySelector('[data-field="ata_chapter"]'), values.ata_chapter);
   if (values.level) row.querySelector('[data-field="level"]').value = values.level;
   if (values.question_count) row.querySelector('[data-field="question_count"]').value = values.question_count;
   ruleRows.appendChild(row);
@@ -98,12 +111,13 @@ function refreshStock() {
   }, 250);
 }
 
-function loadBlueprintIntoBuilder() {
+async function loadBlueprintIntoBuilder() {
   ruleRows.innerHTML = "";
   const bp = blueprints.find((b) => b.id === Number(blueprintSelect.value));
   document.getElementById("blueprint_name").value = bp ? bp.name : "";
   if (bp) {
-    if (!session) aircraftSelect.value = bp.aircraft_type;
+    if (!session) selectValue(aircraftSelect, bp.aircraft_type);
+    await loadAtaOptions(aircraftSelect.value, ruleRows);
     bp.details.forEach(addRuleRow);
   } else {
     addRuleRow();
@@ -159,7 +173,10 @@ ruleRows.addEventListener("click", (event) => {
 ruleRows.addEventListener("input", refreshStock);
 document.getElementById("add-rule").addEventListener("click", () => { addRuleRow(); refreshStock(); });
 blueprintSelect.addEventListener("change", loadBlueprintIntoBuilder);
-aircraftSelect.addEventListener("change", refreshStock);
+aircraftSelect.addEventListener("change", async () => {
+  await loadAtaOptions(aircraftSelect.value, ruleRows);
+  refreshStock();
+});
 
 // ======================= Question picker (modal) =======================
 // multi = manual pick of all questions; single = Pick one replacement.
@@ -228,6 +245,7 @@ async function openPicker(pickerMode, oldQuestionId = null) {
     const aircraft = session ? session.aircraft_type : aircraftSelect.value;
     if (!aircraft) throw new Error("Choose the aircraft type first");
     document.getElementById("picker-title").textContent = `Choose Questions — ${aircraft}`;
+    await fillMasterSelect(document.getElementById("picker-ata"), "ata-chapters", "All ATA chapters", false, { aircraft_type: aircraft });
     picker.items = await loadApprovedQuestions(aircraft);
     picker.selected = new Set(session && session.question_count
       ? (await api("GET", `/exam-sessions/${session.id}/questions`)).map((q) => q.question_id) : []);
@@ -345,8 +363,6 @@ document.getElementById("preview-groups").addEventListener("click", async (event
 async function setup() {
   if (!(await initPage("exam_manager"))) return;
   const temp = document.createElement("select");
-  await fillMasterSelect(temp, "ata-chapters", "Select…");
-  ataOptions = temp.innerHTML;
   fillLevelSelect(temp, "Select…");
   levelOptions = temp.innerHTML;
   await Promise.all([
@@ -362,10 +378,11 @@ async function setup() {
     document.getElementById("title").value = session.title;
     document.getElementById("exam_number").value = session.exam_number;
     document.getElementById("course_code").value = session.course_code;
-    aircraftSelect.value = session.aircraft_type;
+    selectValue(aircraftSelect, session.aircraft_type);
+    await loadAtaOptions(session.aircraft_type, ruleRows);
     if (session.blueprint_id) {
       blueprintSelect.value = session.blueprint_id;
-      loadBlueprintIntoBuilder();
+      await loadBlueprintIntoBuilder();
     } else {
       addRuleRow();
     }
@@ -377,6 +394,7 @@ async function setup() {
     loadPreview();
   } else {
     setMode("rules");
+    await loadAtaOptions("", ruleRows);
     addRuleRow();
     refreshStock();
   }

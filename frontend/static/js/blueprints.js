@@ -9,11 +9,24 @@ let blueprints = [];
 let ataOptions = "";
 let levelOptions = "";
 
+/** ATA chapters belong to an aircraft: rebuild the ATA options of every row for the chosen aircraft. */
+async function loadAtaOptions(aircraft, rowsContainer) {
+  const temp = document.createElement("select");
+  if (aircraft) await fillMasterSelect(temp, "ata-chapters", "Select…", true, { aircraft_type: aircraft });
+  else temp.innerHTML = '<option value="">Select aircraft first</option>';
+  ataOptions = temp.innerHTML;
+  for (const select of rowsContainer.querySelectorAll('[data-field="ata_chapter"]')) {
+    const value = select.value;
+    select.innerHTML = ataOptions;
+    if (value) selectValue(select, value);
+  }
+}
+
 function addDetailRow(values = {}) {
   const row = rowTemplate.content.firstElementChild.cloneNode(true);
   row.querySelector('[data-field="ata_chapter"]').innerHTML = ataOptions;
   row.querySelector('[data-field="level"]').innerHTML = levelOptions;
-  if (values.ata_chapter) row.querySelector('[data-field="ata_chapter"]').value = values.ata_chapter;
+  if (values.ata_chapter) selectValue(row.querySelector('[data-field="ata_chapter"]'), values.ata_chapter);
   if (values.level) row.querySelector('[data-field="level"]').value = values.level;
   // A label equal to the default ("ATA 21 · Level 2") stays empty, so it follows ATA/level changes.
   if (values.label && values.label !== `ATA ${values.ata_chapter} · Level ${values.level}`) {
@@ -37,20 +50,23 @@ function readForm() {
   };
 }
 
-function resetForm() {
+async function resetForm() {
   editingId = null;
   form.reset();
   detailRows.innerHTML = "";
+  await loadAtaOptions("", detailRows);
   addDetailRow();
   document.getElementById("form-title").textContent = "New Blueprint";
   document.getElementById("cancel-edit").hidden = true;
   showMessage(formMessage, "");
 }
 
-function startEdit(blueprint) {
+async function startEdit(blueprint) {
   editingId = blueprint.id;
   form.elements.name.value = blueprint.name;
-  form.elements.aircraft_type.value = blueprint.aircraft_type;
+  selectValue(form.elements.aircraft_type, blueprint.aircraft_type);
+  detailRows.innerHTML = "";
+  await loadAtaOptions(blueprint.aircraft_type, detailRows);
   form.elements.is_active.checked = blueprint.is_active;
   detailRows.innerHTML = "";
   blueprint.details.forEach(addDetailRow);
@@ -108,13 +124,12 @@ rows.addEventListener("click", (event) => {
 async function setup() {
   if (!(await initPage("exam_manager"))) return;
   await fillMasterSelect(form.elements.aircraft_type, "aircraft-types", "Select…");
-  // Build the option lists once; every new row copies them.
+  form.elements.aircraft_type.addEventListener("change", () => loadAtaOptions(form.elements.aircraft_type.value, detailRows));
+  // Every new row copies these option lists.
   const temp = document.createElement("select");
-  await fillMasterSelect(temp, "ata-chapters", "Select…");
-  ataOptions = temp.innerHTML;
   fillLevelSelect(temp, "Select…");
   levelOptions = temp.innerHTML;
-  resetForm();
+  await resetForm();
   loadBlueprints();
 }
 
