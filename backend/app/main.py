@@ -97,9 +97,20 @@ def home():
 
 
 # ---------- Static files ----------
+class RevalidatedStaticFiles(StaticFiles):
+    """Serves files with "Cache-Control: no-cache": the browser keeps its copy but
+    asks the server every time (a cheap 304 via ETag on the LAN). Without it, browsers
+    reuse old HTML/CSS/JS for hours after an update and show a broken mix of versions."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # Only the image folder is exposed, NEVER the whole storage/ folder (it contains lms.db and secret.key).
 config.ensure_storage_dirs()
-app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
+app.mount("/static", RevalidatedStaticFiles(directory=config.STATIC_DIR), name="static")
 app.mount("/media/question_images", StaticFiles(directory=config.IMAGE_DIR), name="media")
 # HTML pages, e.g. /login.html, /manager/accounts.html. Must be mounted LAST.
-app.mount("/", StaticFiles(directory=config.PAGES_DIR, html=True), name="pages")
+app.mount("/", RevalidatedStaticFiles(directory=config.PAGES_DIR, html=True), name="pages")

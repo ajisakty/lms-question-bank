@@ -43,3 +43,12 @@ def test_cli_backup_command(capsys):
 
 def test_lan_addresses_never_loopback():
     assert all(not ip.startswith("127.") for ip in lan_addresses())
+
+
+def test_pages_and_static_files_are_revalidated(client):
+    """Browsers must re-check pages/CSS/JS on every load, otherwise after an
+    update they keep showing a cached old version (mixed old/new UI)."""
+    for url in ("/login.html", "/static/css/app.css", "/static/js/api.js"):
+        response = client.get(url)
+        assert response.status_code == 200, url
+        assert response.headers.get("cache-control") == "no-cache", url
