@@ -295,3 +295,80 @@ class Result(SQLModel, table=True):
     score: int
     passed: bool
     duration_seconds: int
+
+
+# =====================================================================
+# Phase 3a — Courses (training batches), learning materials and progress
+# =====================================================================
+
+class CourseStatus(str, Enum):
+    active = "active"
+    archived = "archived"  # hidden from students, data kept
+
+
+class Course(SQLModel, table=True):
+    """One training batch, e.g. "A330 Category A+C, Batch 7". Bound to ONE aircraft type."""
+
+    __tablename__ = "course"
+
+    id: int | None = Field(default=None, primary_key=True)
+    aircraft_type: str = Field(index=True)
+    title: str
+    course_code: str  # same meaning as exam_session.course_code (not unique)
+    description: str | None = None
+    status: CourseStatus = CourseStatus.active
+    created_by: int = Field(foreign_key="account.id")
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
+class CourseStudent(SQLModel, table=True):
+    __tablename__ = "course_student"
+    __table_args__ = (UniqueConstraint("course_id", "student_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    course_id: int = Field(foreign_key="course.id", index=True)
+    student_id: int = Field(foreign_key="account.id", index=True)
+    added_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
+class CourseMaterial(SQLModel, table=True):
+    """An uploaded file (PDF / image / MP4). Never deleted, only deactivated (keeps progress)."""
+
+    __tablename__ = "course_material"
+
+    id: int | None = Field(default=None, primary_key=True)
+    course_id: int = Field(foreign_key="course.id", index=True)
+    ata_chapter: str | None = None  # an ATA chapter of the course aircraft; None = "General"
+    title: str
+    file_path: str        # relative to storage/, e.g. course_materials/3/<uuid>.pdf
+    original_name: str
+    content_type: str
+    size_bytes: int
+    sort_order: int = 0
+    is_active: bool = True
+    uploaded_by: int = Field(foreign_key="account.id")
+    uploaded_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
+class MaterialView(SQLModel, table=True):
+    """Progress: a student opened a material (at least once)."""
+
+    __tablename__ = "material_view"
+    __table_args__ = (UniqueConstraint("material_id", "student_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    material_id: int = Field(foreign_key="course_material.id", index=True)
+    student_id: int = Field(foreign_key="account.id", index=True)
+    first_opened_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    last_opened_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    open_count: int = 1
+
+
+class CourseExamSession(SQLModel, table=True):
+    """Links an exam session to a course (a session belongs to at most one course)."""
+
+    __tablename__ = "course_exam_session"
+
+    id: int | None = Field(default=None, primary_key=True)
+    course_id: int = Field(foreign_key="course.id", index=True)
+    session_id: int = Field(foreign_key="exam_session.id", unique=True)

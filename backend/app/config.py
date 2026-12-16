@@ -20,6 +20,7 @@ DB_PATH = STORAGE_DIR / "lms.db"
 SECRET_KEY_PATH = STORAGE_DIR / "secret.key"
 IMAGE_DIR = STORAGE_DIR / "question_images"
 BACKUP_DIR = STORAGE_DIR / "backups"
+MATERIAL_DIR = STORAGE_DIR / "course_materials"  # course materials (served only through the API)
 
 FRONTEND_DIR = BUNDLE_DIR / "frontend"
 STATIC_DIR = FRONTEND_DIR / "static"
@@ -30,6 +31,16 @@ PORT = 8000
 
 MAX_IMAGE_BYTES = 3 * 1024 * 1024  # 3 MB
 ALLOWED_IMAGE_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}  # Pillow format -> file extension
+
+# Course materials (Phase 3a): type is detected from the file content, not the name.
+MAX_MATERIAL_BYTES = 200 * 1024 * 1024  # 200 MB (videos on the LAN)
+ALLOWED_MATERIAL_TYPES = {
+    "pdf": "application/pdf",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "webp": "image/webp",
+    "mp4": "video/mp4",
+}
 
 BACKUP_KEEP = 14
 SESSION_COOKIE_NAME = "lms_session"
@@ -56,7 +67,7 @@ Any trainee found during an examination to be cheating or in possession of mater
 
 
 def ensure_storage_dirs() -> None:
-    for folder in (STORAGE_DIR, IMAGE_DIR, BACKUP_DIR):
+    for folder in (STORAGE_DIR, IMAGE_DIR, BACKUP_DIR, MATERIAL_DIR):
         folder.mkdir(parents=True, exist_ok=True)
 
 

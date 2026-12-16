@@ -14,6 +14,7 @@ from backend.app.models import Role
 def test_all_tables_created():
     tables = set(inspect(engine).get_table_names())
     assert {"account", "aircraft_type", "ata_chapter", "question", "question_log"} <= tables
+    assert {"course", "course_student", "course_material", "material_view", "course_exam_session"} <= tables
 
 
 def test_sqlite_pragmas():
