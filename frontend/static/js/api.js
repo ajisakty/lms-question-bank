@@ -51,6 +51,7 @@ const NAV_ICONS = {
   blueprints: '<rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect>',
   accounts: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
   courses: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>',
+  access: '<rect width="20" height="14" x="2" y="3" rx="2"></rect><path d="M8 21h8M12 17v4"></path>',
   master: '<ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14a9 3 0 0 0 18 0V5"></path><path d="M3 12a9 3 0 0 0 18 0"></path>',
 };
 
@@ -64,6 +65,7 @@ const NAV_LINKS = {
     ["Courses", "/manager/courses.html", "courses", ["/manager/course.html"]],
     ["Blueprints", "/manager/blueprints.html", "blueprints"],
     ["Accounts", "/manager/accounts.html", "accounts"],
+    ["Lab Access", "/manager/access.html", "access"],
     ["Master Data", "/manager/master-data.html", "master"],
   ],
   examiner: [
@@ -104,6 +106,9 @@ async function initPage(requiredRole) {
   // Keep this login alive while the page is open (one login per account; it ends
   // 5 minutes after the last page is closed). Also notices a Reset login quickly.
   if (!window.loginPing) window.loginPing = setInterval(() => api("GET", "/auth/me").catch(() => {}), 60000);
+  if (user.role === "exam_manager") {
+    api("GET", "/server/status").then((s) => setAccessPill(s.student_access)).catch(() => {});
+  }
   const logoutButton = document.getElementById("logout-btn"); // the exam page has no logout button
   if (logoutButton) {
     logoutButton.addEventListener("click", async () => {
@@ -112,6 +117,23 @@ async function initPage(requiredRole) {
     });
   }
   return user;
+}
+
+/** Exam Manager header: "Students: Open/Closed" pill, links to Lab Access. state = "open" | "closed". */
+function setAccessPill(state) {
+  const userName = document.getElementById("user-name");
+  if (!userName) return;
+  let pill = document.getElementById("access-pill");
+  if (!pill) {
+    pill = document.createElement("a");
+    pill.id = "access-pill";
+    pill.href = "/manager/access.html";
+    userName.before(pill);
+  }
+  const open = state === "open";
+  pill.className = `badge ${open ? "badge-success" : "badge-error"} whitespace-nowrap hover:underline`;
+  pill.textContent = `Students: ${open ? "Open" : "Closed"}`;
+  pill.title = "Student access — click to change";
 }
 
 /** Expand / collapse the sidebar (<aside id="app-sidebar">). The choice is remembered in this browser. */

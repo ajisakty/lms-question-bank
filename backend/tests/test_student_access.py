@@ -92,3 +92,13 @@ def test_only_manager_can_use_server_endpoints(client, examiner):
     login(client, "E001")
     assert client.get("/api/server/status").status_code == 403
     assert client.put("/api/server/student-access", json={"open": True}).status_code == 403
+
+
+def test_ip_is_known_right_after_login(client, session, manager_browser):
+    from backend.app.models import Account, Role
+
+    session.add(Account(id_number="S1", name="Student", role=Role.student))
+    session.commit()
+    login(client, "S1")  # no other request yet
+    online = {row["id_number"]: row for row in manager_browser.get("/api/server/status").json()["online"]}
+    assert online["S1"]["ip"] == "testclient"

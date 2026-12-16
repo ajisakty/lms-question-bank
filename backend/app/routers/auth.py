@@ -65,6 +65,7 @@ def login(data: LoginRequest, request: Request, session: Session = Depends(get_s
     request.session.clear()
     request.session["account_id"] = account.id
     request.session["login_token"] = token
+    presence.remember_ip(account.id, request.client.host if request.client else None)
     return account
 
 
