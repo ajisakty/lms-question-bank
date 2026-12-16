@@ -6,7 +6,7 @@ from sqlmodel import select
 from backend.app import config
 from backend.app.models import Account, AircraftType, AtaChapter, Course, CourseStudent, MaterialView, Role
 
-from .conftest import MANAGER_PASSWORD, login
+from .conftest import EXAMINER_PASSWORD, MANAGER_PASSWORD, login
 
 PDF = b"%PDF-1.4 test document"
 MP4 = b"\x00\x00\x00\x18ftypmp42" + b"x" * 100
@@ -127,7 +127,7 @@ def test_not_enrolled_or_removed_or_archived_gets_403(client, setup):
 def test_examiner_cannot_upload_or_open(client, setup, examiner):
     as_manager(client)
     material = upload(client, setup["course"]).json()
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     assert upload(client, setup["course"]).status_code == 403
     assert client.get(material["file_url"]).status_code == 403
 

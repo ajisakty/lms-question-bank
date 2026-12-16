@@ -65,3 +65,24 @@ def test_server_url_hides_the_default_port(monkeypatch):
 
 def test_default_port_is_80():
     assert config.PORT == 80  # short address: http://<server-ip> (no ":8000")
+
+
+def test_api_endpoints_are_not_async():
+    """Every API endpoint is a plain `def`: FastAPI then runs it in a worker thread. An `async def`
+    endpoint runs on the server's single event loop, so its blocking work (SQLite, openpyxl,
+    Pillow, writing a 200 MB upload) would freeze every other computer, e.g. students saving
+    answers during an exam."""
+    import importlib
+    import inspect
+    import pkgutil
+
+    from fastapi.routing import APIRoute
+
+    from backend.app import routers
+
+    endpoints = []
+    for module_info in pkgutil.iter_modules(routers.__path__):
+        module = importlib.import_module(f"{routers.__name__}.{module_info.name}")
+        endpoints += [route for route in module.router.routes if isinstance(route, APIRoute)]
+    assert len(endpoints) > 50  # all routers were found
+    assert [route.path for route in endpoints if inspect.iscoroutinefunction(route.endpoint)] == []

@@ -69,7 +69,7 @@ class Account(SQLModel, table=True):
     id_number: str = Field(unique=True, index=True)
     name: str
     role: Role
-    password_hash: str | None = None  # only for exam_manager
+    password_hash: str | None = None  # exam_manager and examiner (students have none)
     is_active: bool = True
     created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
@@ -394,3 +394,57 @@ class CourseExamSession(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     course_id: int = Field(foreign_key="course.id", index=True)
     session_id: int = Field(foreign_key="exam_session.id", unique=True)
+
+
+# ---------- Audit log (security) ----------
+
+class AuditAction(str, Enum):
+    login = "login"
+    login_failed = "login_failed"      # wrong ID number or password
+    login_locked = "login_locked"      # this wrong attempt started a lock (too many wrong attempts)
+    login_refused = "login_refused"    # right credentials, but refused (see detail)
+    logout = "logout"
+    reset_login = "reset_login"        # Exam Manager signed an account out (Accounts / Lab Access)
+    allow_relogin = "allow_relogin"    # Exam Manager unlocked a student's exam for another computer
+    password_set = "password_set"      # Exam Manager set / reset an examiner's password
+    student_access_open = "student_access_open"
+    student_access_close = "student_access_close"
+
+
+class AuditLog(SQLModel, table=True):
+    """Who signed in / was signed out / changed access, from which computer. Never edited or deleted
+    by the application, so it can be checked after a suspected cheating or misuse."""
+
+    __tablename__ = "audit_log"
+
+    id: int | None = Field(default=None, primary_key=True)
+    at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime, index=True)
+    action: AuditAction
+    account_id: int | None = Field(default=None, foreign_key="account.id")  # who did it (None = not signed in)
+    id_number: str | None = None  # the account it is about: the ID typed at sign-in, or the account acted on
+    ip: str | None = None         # computer that sent the request
+    detail: str | None = None
+
+
+# ---------- Exam Analysis: evaluation of a question (see question_stats.py) ----------
+
+class EvaluationDecision(str, Enum):
+    keep = "keep"        # the question is fine as it is
+    revise = "revise"    # the question will be changed (new version through the normal revision flow)
+
+
+class QuestionEvaluation(SQLModel, table=True):
+    """The Exam Manager evaluated a question (by code) that was too easy (>90%) or too hard (<50%).
+    Counting starts again from 0 after the evaluation; earlier appearances stay in the history."""
+
+    __tablename__ = "question_evaluation"
+
+    id: int | None = Field(default=None, primary_key=True)
+    question_code: str = Field(index=True)
+    question_id: int = Field(foreign_key="question.id")  # the version that was current when evaluated
+    evaluated_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    evaluated_by: int = Field(foreign_key="account.id")
+    decision: EvaluationDecision
+    note: str
+    rate_at_evaluation: float | None = None       # cumulative rate (%) shown when evaluating
+    appearances_at_evaluation: int = 0            # times appeared since the previous evaluation

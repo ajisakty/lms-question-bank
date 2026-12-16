@@ -5,7 +5,7 @@ import io
 import pytest
 from openpyxl import load_workbook
 
-from .conftest import MANAGER_PASSWORD, login
+from .conftest import EXAMINER_PASSWORD, MANAGER_PASSWORD, login
 from .test_exam_setup import create_blueprint, create_session, full_stock, master_data  # noqa: F401 (fixtures)
 from .test_exam_taking import answer, questions, start
 from .test_participants import add_students
@@ -94,5 +94,5 @@ def test_results_manager_only(client, finished_exam, examiner):
     exam_id, _ = finished_exam
     login(client, "S001")
     assert client.get(f"/api/exam-sessions/{exam_id}/results").status_code == 403
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     assert client.get(f"/api/exam-sessions/{exam_id}/results/export").status_code == 403

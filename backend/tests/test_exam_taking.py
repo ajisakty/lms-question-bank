@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.models import DeliveredQuestion, ParticipantSession, SessionQuestion, utcnow
 
-from .conftest import MANAGER_PASSWORD, login
+from .conftest import EXAMINER_PASSWORD, MANAGER_PASSWORD, login
 from .test_exam_setup import create_blueprint, create_session, full_stock, master_data  # noqa: F401 (fixtures)
 from .test_participants import add_students
 
@@ -89,7 +89,7 @@ def test_cannot_start_before_open(client, session, manager, full_stock):
 
 def test_roles(client, exam_id, examiner):
     assert client.get("/api/exam-sessions").status_code == 403  # student is not a manager
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     assert client.get("/api/student/exams").status_code == 403
 
 
@@ -207,6 +207,9 @@ def test_device_lock_and_allow_relogin(client, exam_id, second_browser):
         assert row["device_locked"] is True
         unlocked = manager_browser.post(f"/api/exam-sessions/{exam_id}/participants/{row['id']}/allow-relogin").json()
         assert unlocked["device_locked"] is False
+        [entry] = manager_browser.get("/api/server/audit-log?action=allow_relogin").json()
+        assert entry["id_number"] == "S001" and entry["by_name"] == "Manager One"
+        assert entry["detail"].endswith("Examination 7")
 
     login(second_browser, "S001")
     moved = start(second_browser, exam_id)
@@ -276,3 +279,57 @@ def test_continue_needs_no_new_agreement(client, session, exam_id):
     assert again.status_code == 200
     assert client.post(f"/api/student/exams/{exam_id}/start", json={"agreed": True}).status_code == 200
     assert len(session.exec(select(ExamAgreement)).all()) == 1  # still one row
+
+
+# ---------- two requests at the same moment ----------
+
+def test_second_submit_at_the_same_moment_is_harmless(client, exam_id):
+    """Submit, time-out and Close session can finish the same student at once. The request that
+    comes second (it read the student as still in progress) must not fail with an error or save a
+    second result."""
+    from sqlmodel import Session, select
+
+    from backend.app.db import engine
+    from backend.app.models import ExamSession, ParticipantStatus, Result, SubmitType
+    from backend.app.routers.exam_sessions import finish_participant
+
+    start(client, exam_id)
+    with Session(engine) as other_request:
+        participant = other_request.exec(select(ParticipantSession).where(
+            ParticipantSession.session_id == exam_id, ParticipantSession.status == ParticipantStatus.in_progress,
+        )).one()  # read before the submit below: still in progress
+        exam = other_request.get(ExamSession, exam_id)
+
+        assert client.post(f"/api/student/exams/{exam_id}/submit").json() == {"submitted": True}
+
+        assert finish_participant(other_request, exam, participant, SubmitType.session_closed) is False
+        other_request.commit()
+        assert participant.status == ParticipantStatus.submitted
+        assert participant.submit_type.value == "manual"  # the first request's submit is kept
+        assert len(other_request.exec(select(Result).where(Result.participant_session_id == participant.id)).all()) == 1
+
+
+def test_second_start_at_the_same_moment_does_not_start_again(client, exam_id):
+    """Double Start (double click, two tabs): only one request starts the exam and shuffles."""
+    from sqlmodel import Session, select
+
+    from backend.app.db import engine
+    from backend.app.models import Account, ParticipantStatus
+    from backend.app.routers.exam_sessions import claim_status
+
+    with Session(engine) as other_request:
+        participant = other_request.exec(
+            select(ParticipantSession).join(Account, Account.id == ParticipantSession.account_id)
+            .where(ParticipantSession.session_id == exam_id, Account.id_number == "S001")
+        ).one()  # read before the start below: still registered
+        assert participant.status == ParticipantStatus.registered
+
+        start(client, exam_id)
+
+        assert claim_status(other_request, participant, ParticipantStatus.registered, ParticipantStatus.in_progress) is False
+        assert participant.status == ParticipantStatus.in_progress
+        assert participant.device_token is not None  # the first request's lock is kept
+        other_request.rollback()
+        delivered = other_request.exec(select(DeliveredQuestion).where(
+            DeliveredQuestion.participant_session_id == participant.id)).all()
+        assert len(delivered) == TOTAL

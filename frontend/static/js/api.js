@@ -51,6 +51,7 @@ const NAV_ICONS = {
   blueprints: '<rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect>',
   accounts: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
   courses: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>',
+  analysis: '<path d="M3 3v18h18"></path><path d="m19 9-5 5-4-4-3 3"></path>',
   access: '<rect width="20" height="14" x="2" y="3" rx="2"></rect><path d="M8 21h8M12 17v4"></path>',
   master: '<ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14a9 3 0 0 0 18 0V5"></path><path d="M3 12a9 3 0 0 0 18 0"></path>',
 };
@@ -62,6 +63,7 @@ const NAV_LINKS = {
     ["Excel", "/excel.html", "excel"],
     ["Exam Generator", "/manager/generator.html", "generator"],
     ["Exam Sessions", "/manager/exam-sessions.html", "sessions", ["/manager/exam-session.html"]],
+    ["Exam Analysis", "/manager/exam-analysis.html", "analysis"],
     ["Courses", "/manager/courses.html", "courses", ["/manager/course.html"]],
     ["Blueprints", "/manager/blueprints.html", "blueprints"],
     ["Accounts", "/manager/accounts.html", "accounts"],
@@ -362,7 +364,7 @@ function confirmDialog({ title, message = "", confirmLabel = "OK", cancelLabel =
     box.dataset.confirmDialog = "";
     const field = input === "textarea"
       ? `<textarea rows="4" class="input" data-dialog-input></textarea>`
-      : `<input type="text" class="input" data-dialog-input>`;
+      : `<input type="${input === "password" ? "password" : "text"}" class="input" data-dialog-input${input === "password" ? ' autocomplete="new-password"' : ""}>`;
     box.innerHTML = `
       <form class="flex w-full max-w-md flex-col gap-gutter-md rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg shadow-xl">
         <div class="flex items-start justify-between gap-gutter-sm">
@@ -397,7 +399,8 @@ function confirmDialog({ title, message = "", confirmLabel = "OK", cancelLabel =
     box.addEventListener("click", (event) => { if (event.target === box) close(input ? null : false); });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      close(input ? field_.value.trim() : true);
+      // a password is kept exactly as typed (spaces included)
+      close(input ? (input === "password" ? field_.value : field_.value.trim()) : true);
     });
     document.addEventListener("keydown", onKey);
     document.body.appendChild(box);

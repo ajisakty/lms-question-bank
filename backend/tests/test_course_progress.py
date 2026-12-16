@@ -7,7 +7,7 @@ from backend.app.models import (
     ExamSession, MaterialView, ParticipantSession, ParticipantStatus, Result, Role,
 )
 
-from .conftest import MANAGER_PASSWORD, login
+from .conftest import EXAMINER_PASSWORD, MANAGER_PASSWORD, login
 
 
 @pytest.fixture
@@ -108,7 +108,7 @@ def test_my_course_detail_groups_by_ata(client, session, data):
 
 
 def test_examiner_cannot_use_my_courses(client, examiner):
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     assert client.get("/api/my-courses").status_code == 403
 
 

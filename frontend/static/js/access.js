@@ -44,15 +44,62 @@ function renderOnline() {
   }).join("") || emptyRow(7, "Nobody is signed in");
 }
 
+// ---------- Activity log (audit) ----------
+const AUDIT_EVENTS = {
+  login: ["Signed in", "badge-success"],
+  login_failed: ["Wrong sign-in", "badge-error"],
+  login_locked: ["Locked (too many wrong)", "badge-error"],
+  login_refused: ["Sign-in refused", "badge-draft"],
+  logout: ["Signed out", "badge-neutral"],
+  reset_login: ["Reset login", "badge-draft"],
+  allow_relogin: ["Allow re-login", "badge-draft"],
+  password_set: ["Password set", "badge-info"],
+  student_access_open: ["Student access opened", "badge-info"],
+  student_access_close: ["Student access closed", "badge-info"],
+};
+const auditSearch = document.getElementById("audit-search");
+const auditAction = document.getElementById("audit-action");
+auditAction.innerHTML += Object.entries(AUDIT_EVENTS).map(([value, [label]]) =>
+  `<option value="${value}">${label}</option>`).join("");
+
+async function loadAudit() {
+  const params = new URLSearchParams({ limit: "200" });
+  if (auditSearch.value.trim()) params.set("search", auditSearch.value.trim());
+  if (auditAction.value) params.set("action", auditAction.value);
+  const rows = await api("GET", "/server/audit-log?" + params);
+  document.getElementById("audit-rows").innerHTML = rows.map((e) => {
+    const [label, style] = AUDIT_EVENTS[e.action] || [e.action, "badge-neutral"];
+    const account = e.id_number
+      ? `<span class="code">${escapeHtml(e.id_number)}</span>${e.name ? ` ${escapeHtml(e.name)}` : ""}` : '<span class="muted">—</span>';
+    return `
+      <tr>
+        <td class="tabular-nums text-on-surface-variant">${formatShortDate(e.at)}</td>
+        <td><span class="badge ${style}">${label}</span></td>
+        <td>${account}</td>
+        <td>${e.by_name ? escapeHtml(e.by_name) : '<span class="muted">—</span>'}</td>
+        <td class="font-mono text-mono-md">${escapeHtml(e.ip || "—")}</td>
+        <td class="text-on-surface-variant">${escapeHtml(e.detail || "")}</td>
+      </tr>`;
+  }).join("") || emptyRow(6, "No activity found");
+}
+
 async function load() {
   try {
     status = await api("GET", "/server/status");
     renderAccess();
     renderOnline();
+    await loadAudit();
   } catch (error) {
     showMessage(message, error.message);
   }
 }
+
+let auditTimer;
+auditSearch.addEventListener("input", () => {
+  clearTimeout(auditTimer);
+  auditTimer = setTimeout(() => loadAudit().catch((error) => showMessage(message, error.message)), 300);
+});
+auditAction.addEventListener("change", () => loadAudit().catch((error) => showMessage(message, error.message)));
 
 document.getElementById("access-btn").addEventListener("click", async () => {
   const open = status.student_access === "open";

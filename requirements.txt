@@ -8,3 +8,4 @@ openpyxl           # Excel import/export
 pytest
 httpx              # required by TestClient
 pyinstaller
+reportlab          # PDF: exam papers and answer sheets

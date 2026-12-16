@@ -22,7 +22,7 @@ from .auth import hash_password
 from .db import backup_database, engine, init_db
 from .models import Account, Role
 
-MIN_PASSWORD_LENGTH = 6
+MIN_PASSWORD_LENGTH = config.MIN_PASSWORD_LENGTH
 
 
 def create_manager(session: Session, id_number: str, name: str, password: str) -> Account:

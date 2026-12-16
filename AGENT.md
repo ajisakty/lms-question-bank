@@ -37,22 +37,25 @@ Jangka panjang: project ini akan berkembang jadi LMS penuh (ujian online untuk s
 | Upload file | `python-multipart` | wajib ada agar FastAPI bisa menerima upload |
 | Packaging server | **PyInstaller** | backend jadi `.exe` di PC server |
 | Testing | **pytest** + FastAPI `TestClient` | |
+| PDF | **reportlab** (+ font Carlito di `frontend/static/fonts`, lisensi OFL) | naskah soal Set A/B dan lembar jawaban siswa; offline, ikut ter-bundle di `.exe` (disetujui user 16 Des 2026) |
 
 ## Role & Login
 
 | Role | Cara login | Siapa yang membuat akunnya |
 |---|---|---|
 | `exam_manager` | `id_number` + **password** | **Script setup** (CLI) saat instalasi di PC server |
-| `examiner` | `id_number` saja | **Exam Manager** lewat menu Account Management |
+| `examiner` | `id_number` + **password** | **Exam Manager** lewat menu Account Management (sekaligus mengisi password) |
 | `student` (fase LMS) | `id_number` saja | **Exam Manager** (belum diimplementasikan) |
 
 - **Tidak ada registrasi mandiri.** `id_number` yang tidak terdaftar atau akunnya `is_active = false` → login ditolak (401).
-- Exam Manager **wajib** password karena punya hak approve & kelola akun. Examiner/Student tanpa password karena lingkungan offline dan akses fisik ruangan sudah terbatas.
+- Exam Manager **wajib** password karena punya hak approve & kelola akun. **Examiner juga wajib password** (sejak review keamanan): examiner bisa melihat soal miliknya beserta kunci jawaban, jadi siswa yang tahu nomor ID examiner tidak boleh bisa login sebagai examiner dari PC lab. Password examiner (min. 6 karakter, `MIN_PASSWORD_LENGTH`) diisi Exam Manager saat membuat akun, dan bisa di-set/reset di Accounts (`PUT /accounts/{id}/password`, sekaligus mengakhiri sesi login examiner itu). Examiner lama tanpa password tidak bisa login sampai password di-set (badge "No password"). Student tetap tanpa password (password yang dikirim diabaikan).
 - **Satu sesi login per akun** (semua role). Server menyimpan sesi di tabel `login_session` (account_id unik, token, created_at, last_seen_at); cookie browser berisi token-nya. Login dengan akun yang sedang aktif di **browser lain** ditolak: 409 `ALREADY_LOGGED_IN` *"This account is already signed in on another computer. Log out there first, or ask the Exam Manager to reset the login."*
   - Sesi tetap hidup **selama halaman terbuka**: setiap halaman (via `initPage`) memanggil `GET /api/auth/me` tiap 60 detik, termasuk halaman ujian — siswa yang lama berpikir tidak terputus.
   - Sesi berakhir saat: Logout; tidak ada ping **5 menit** (`LOGIN_IDLE_SECONDS`, halaman ditutup / PC mati); **1 hari** setelah login (`LOGIN_MAX_SECONDS`); Exam Manager menekan **Reset login** (Accounts, `POST /accounts/{id}/reset-login`) atau **Allow re-login** (sesi ujian — sekaligus membuka kunci perangkat ujian).
   - **Akses siswa (Lab Access):** Exam Manager membuka/menutup login siswa di halaman `manager/access.html` (`PUT /api/server/student-access {open}`). Status disimpan di memori (`presence.py`), jadi **selalu Closed setiap server start**. Closed → login siswa ditolak 403 `STUDENT_ACCESS_CLOSED` *"Student access is closed. Please wait for the Exam Manager."*; Examiner & Exam Manager selalu boleh. Menutup akses **tidak** mengeluarkan siswa yang sudah login (ujian tetap jalan). Halaman yang sama menampilkan alamat untuk PC klien dan **Who is online** (akun, role, IP komputer, aktivitas terakhir, sedang ujian) + Reset login. Header Exam Manager menampilkan pill "Students: Open/Closed".
   - Browser yang sama boleh login ulang; login akun lain di browser yang sama mengakhiri sesi akun sebelumnya (PC bersama). Sesi yang sudah berakhir mendapat 401 *"Your session has ended. Please log in again."* dan halaman login menampilkan alasannya.
+- **Batas login salah** (`login_limits.py`, di memori — restart server menghapus semua kunci): per komputer (IP), **5** kali salah untuk satu `id_number` (`LOGIN_MAX_FAILURES_PER_ACCOUNT`) atau **20** kali salah untuk `id_number` apa pun (`LOGIN_MAX_FAILURES_PER_IP`) dalam **5 menit** (`LOGIN_LOCK_SECONDS`) → komputer itu ditolak 429 `TOO_MANY_ATTEMPTS` *"Too many wrong sign-in attempts. Try again in N minutes."* sebelum cek password (hemat CPU). Dihitung **per komputer**, supaya siswa yang sengaja salah password dengan ID Exam Manager tidak bisa mengunci Exam Manager di PC server. Login benar menghapus hitungan ID itu di komputer itu. Login yang ditolak dengan kredensial benar (akses siswa tertutup, sudah login di komputer lain) **tidak** dihitung.
+- **Log audit** (tabel `audit_log`, lihat skema): login, login salah (+ alasan), kunci karena terlalu banyak salah (dicatat sekali), login ditolak, logout, Reset login, Allow re-login, password di-set, akses siswa dibuka/ditutup — dengan waktu, akun pelaku, `id_number` yang dituju dan IP. Ditampilkan di Lab Access → **Activity log** (`GET /server/audit-log?search=&action=&limit=`). Aplikasi tidak pernah mengubah/menghapus baris log.
 - Akun Exam Manager pertama (dan tambahan) dibuat lewat CLI, contoh: `lms-server.exe create-manager` → minta `id_number`, `name`, password (input tersembunyi + konfirmasi). Exam Manager **tidak** bisa membuat akun Exam Manager lain lewat UI di fase 1.
 
 **Examiner**: input soal baru (**tanpa kode soal**), import soal dari Excel, upload gambar opsional, edit soal miliknya yang berstatus `draft`/`needs_revision`, membuat versi baru dari soal `approved`, export soal miliknya.
@@ -69,9 +72,22 @@ Semua datetime disimpan dalam **UTC** (timezone-aware), dikonversi ke waktu loka
 | id_number | varchar, unique | kredensial login |
 | name | varchar | |
 | role | enum | `examiner`, `exam_manager`, `student` |
-| password_hash | varchar, nullable | **wajib** untuk `exam_manager`, **NULL** untuk role lain |
+| password_hash | varchar, nullable | **wajib** untuk `exam_manager` dan `examiner`, **NULL** untuk `student` |
 | is_active | bool, default true | akun nonaktif tidak bisa login. Akun **tidak pernah dihapus** (karena direferensikan FK) |
 | created_at | datetime | |
+
+### Tabel `audit_log` (keamanan: login & akses)
+| Field | Tipe | Keterangan |
+|---|---|---|
+| id | int PK | |
+| at | datetime (index) | |
+| action | enum | `login`, `login_failed`, `login_locked`, `login_refused`, `logout`, `reset_login`, `allow_relogin`, `password_set`, `student_access_open`, `student_access_close` |
+| account_id | FK → account, nullable | **pelaku** (NULL = belum login, mis. login salah) |
+| id_number | varchar, nullable | akun yang dituju: ID yang diketik saat login, atau akun yang di-reset / di-set password-nya |
+| ip | varchar, nullable | komputer pengirim |
+| detail | varchar, nullable | mis. `wrong password`, `unknown ID number`, `STUDENT_ACCESS_CLOSED`, judul ujian (Allow re-login) |
+
+Tabel baru dibuat otomatis oleh `init_db()` saat server start (database lama tidak perlu dihapus).
 
 ### Tabel master data: `aircraft_type`, `ata_chapter`, `ata_sub_chapter`
 > Fase 2.5: master data `level` **dihapus** — level sekarang pilihan tetap 1/2/3 (lihat tabel `question`).
@@ -226,6 +242,7 @@ Student:      login ──► pilih ujian ──► halaman persiapan (catatan +
 | `delivered_question` | id, participant_session_id, question_id, ata_order, order_in_ata, display_number | hasil shuffle per peserta |
 | `answer` | id, participant_session_id, question_id, selected_answer (nullable), is_correct, answered_at | unik per (peserta, soal); disimpan setiap kali peserta memilih |
 | `result` | id, participant_session_id, total_questions, correct_count, wrong_count, score, passed, duration_seconds | dihitung saat submit |
+| `question_evaluation` | id, question_code, question_id, evaluated_at, evaluated_by, decision (`keep`/`revise`), note, rate_at_evaluation, appearances_at_evaluation | evaluasi soal di Exam Analysis; tabel baru (dibuat otomatis, tabel lama tidak berubah) |
 
 Enum:
 - `exam_session.status`: `draft` → `open` → `closed`
@@ -276,7 +293,7 @@ Tombol **Start** hanya aktif kalau sesi berstatus `open` **dan** student sudah m
 - Setelah submit, student **tidak melihat nilai** — hanya pesan "Your answers have been submitted."
 
 ### Penilaian
-- `score = FLOOR(correct_count / total_questions × 100)` → bilangan bulat tanpa koma (74,90 → 74).
+- `score = FLOOR(correct_count / total_questions × 100)` → bilangan bulat tanpa koma (74,90 → 74). Berlaku di **semua** tampilan dan laporan (halaman, Excel, PDF lembar jawaban) — dikonfirmasi user 16 Des 2026.
 - **Lulus = benar minimal 75% dari total soal** (cek dengan integer: `correct_count × 100 >= 75 × total_questions`). Label: `PASS` / `REMEDIAL`. Contoh 32 soal → minimal 24 benar.
 - `wrong_count` = total − benar (soal kosong dihitung salah).
 - `duration_seconds` = `submitted_at − started_at`.
@@ -284,6 +301,20 @@ Tombol **Start** hanya aktif kalau sesi berstatus `open` **dan** student sudah m
 ### Hasil (Exam Manager)
 - Per sesi: tabel peserta (status, skor, PASS/REMEDIAL, benar/salah, durasi, submit_type) + export Excel.
 - Analisis per soal: kode soal, ATA, level, % peserta yang menjawab benar.
+- **Jawaban tiap siswa** (bukti bila siswa meminta): tombol **Answers** di tabel peserta (yang sudah submit) → semua soal **dengan nomor seperti yang dilihat siswa** (`delivered_question.display_number`), jawaban siswa, kunci, status `Correct` / `Incorrect` / `Blank`. Export PDF per siswa (`GET /exam-sessions/{id}/participants/{pid}/answers/pdf`) atau semua siswa dalam 1 PDF (`GET /exam-sessions/{id}/answers/pdf`, urut ID Number, tiap siswa mulai di halaman baru, nomor halaman dihitung per siswa). Isi PDF: Section 1 data peserta, Section 2 tabel jawaban, Section 3 hasil akhir (benar, salah, kosong, skor, PASSED/REMEDIAL). Peserta yang belum submit → 409.
+
+### Naskah soal PDF Set A / Set B (cadangan ujian kertas)
+- Untuk kondisi client tidak bisa dipakai: Exam Manager klik **Export PDF Set A / Set B** di detail sesi (`GET /exam-sessions/{id}/paper/A|B`). Bisa di semua status asal sesi sudah punya soal (kalau belum → 409).
+- Kedua set berisi **soal yang sama**. Set A: urut ATA → level → code (sama dengan daftar soal sesi). Set B: urutan ATA sama, soal **diacak di dalam tiap ATA** dengan seed tetap (`"{session_id}-B"`) → export ulang selalu menghasilkan Set B yang sama. Opsi jawaban tidak diacak.
+- Tampilan mengikuti `exam-generator/core/exam_pdf.py` (sampul + petunjuk + tabel identitas, header logo, judul ATA, footer resmi `Page X of Y`, `MODEL: A/B`, `Prepare by` = Exam Manager yang meng-export). Gambar soal ikut dicetak. Isi footer (organisasi, label & nomor form, issue) di `config.py` (`PAPER_*`).
+- Tidak ada file kunci jawaban terpisah: kuncinya ada di sesi ujian.
+
+### Exam Analysis (lintas sesi, `manager/exam-analysis.html`)
+- Dihitung per **kode soal** (`question_stats.py`); versi baru soal memakai kode yang sama, jadi riwayatnya menyambung.
+- 1 kemunculan = 1 sesi **closed** yang memuat soal itu dan punya minimal 1 peserta submit. Rate kemunculan = benar ÷ peserta submit × 100 (kosong = salah).
+- **Cumulative rate = rata-rata rate per sesi** (tiap sesi bobotnya sama) — pilihan user.
+- **Need Evaluation**: muncul minimal `ANALYSIS_MIN_APPEARANCES` (3) kali sejak evaluasi terakhir **dan** rate < 50% atau > 90% (tepat 50/90 tidak ditandai). Baris diberi warna merah (< 50%) / hijau (> 90%) walaupun belum 3 kali.
+- Evaluasi (`POST /question-analysis/evaluations {code, decision, note}`, hanya untuk status Need Evaluation, catatan wajib): `keep` = soal dibiarkan, `revise` = soal diubah lewat alur **Create New Version** yang sudah ada. Setelah evaluasi hitungan mulai dari 0 (hanya sesi yang ditutup setelah evaluasi yang dihitung); riwayat semua kemunculan dan evaluasi tetap tampil di detail (`GET /question-analysis/detail?code=`).
 
 ### Susunan tampilan (Fase 2.5 — mengikuti komponen aplikasi referensi)
 Gaya visual tetap sederhana (UI final dari Google Stitch); yang penting **komponennya** ada:
@@ -322,6 +353,9 @@ Desain: `docs/superpowers/specs/2026-12-16-lms-courses-materials-design.md`. Cou
 - Student: menu **My Courses** (`student/courses.html`) → `student/course.html?id=` (materi per ATA dengan tanda "Opened", daftar ujian course).
 
 ## Proyek Terkait (HANYA referensi kebutuhan fitur — jangan ambil kode)
+
+Pengecualian (disetujui user 16 Des 2026): tata letak PDF naskah soal (`exam_paper_pdf.py`) dan lembar jawaban (`answer_sheet_pdf.py`) disalin/diadaptasi dari `exam-generator/core/`. Folder `exam-generator/` sendiri **tidak diubah**.
+
 
 - `exam-generator-app` — aplikasi Python/.exe lama untuk generate soal Excel→PDF + scan lembar jawaban.
 - `exam-system` — rencana sistem ujian berbasis komputer, cikal bakal topologi 26 PC + 1 server.

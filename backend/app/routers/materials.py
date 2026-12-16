@@ -174,10 +174,10 @@ def record_view(session: Session, material: CourseMaterial, student: Account) ->
     session.commit()
 
 
-async def save_upload(file: UploadFile, course_id: int) -> tuple[str, str, int]:
+def save_upload(file: UploadFile, course_id: int) -> tuple[str, str, int]:
     """Write the upload to storage in chunks. Returns (relative path, extension, size).
     The type is checked on the first chunk; over the size limit the partial file is removed."""
-    first = await file.read(CHUNK_BYTES)
+    first = file.file.read(CHUNK_BYTES)
     extension = detect_material_type(first[:16])
     if extension is None:
         raise AppError("VALIDATION_ERROR", "Only PDF, PNG, JPEG, WEBP and MP4 files are allowed", 422)
@@ -194,7 +194,7 @@ async def save_upload(file: UploadFile, course_id: int) -> tuple[str, str, int]:
                 if size > config.MAX_MATERIAL_BYTES:
                     raise AppError("FILE_TOO_LARGE", "File must be 200 MB or smaller", 413)
                 out.write(chunk)
-                chunk = await file.read(CHUNK_BYTES)
+                chunk = file.file.read(CHUNK_BYTES)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
@@ -261,7 +261,7 @@ def course_progress(
 
 
 @router.post("/courses/{course_id}/materials", response_model=MaterialOut, status_code=201)
-async def upload_material(
+def upload_material(
     course_id: int,
     file: UploadFile = File(...),
     title: str = Form(...),
@@ -275,7 +275,9 @@ async def upload_material(
         raise AppError("VALIDATION_ERROR", "Title is required", 422)
     ata = clean_ata(session, course, ata_chapter)
 
-    file_path, extension, size = await save_upload(file, course.id)
+    # Plain `def` (not async): FastAPI runs it in a worker thread, so the slow, blocking work
+    # below (writing up to 200 MB, SQLite) never freezes the server for the other computers.
+    file_path, extension, size = save_upload(file, course.id)
     last = session.exec(select(func.max(CourseMaterial.sort_order)).where(CourseMaterial.course_id == course.id)).one()
     material = CourseMaterial(
         course_id=course.id,

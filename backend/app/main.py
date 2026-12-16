@@ -20,10 +20,12 @@ from .routers import (
     auth,
     blueprints,
     courses,
+    exam_papers,
     exam_results,
     exam_sessions,
     master,
     materials,
+    question_analysis,
     question_excel,
     questions,
     server,
@@ -85,6 +87,8 @@ app.include_router(questions.router, prefix="/api")
 app.include_router(blueprints.router, prefix="/api")
 app.include_router(exam_sessions.router, prefix="/api")
 app.include_router(exam_results.router, prefix="/api")
+app.include_router(exam_papers.router, prefix="/api")
+app.include_router(question_analysis.router, prefix="/api")
 app.include_router(student_exams.router, prefix="/api")
 app.include_router(courses.router, prefix="/api")
 app.include_router(materials.router, prefix="/api")

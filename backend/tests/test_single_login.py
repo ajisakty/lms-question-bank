@@ -9,7 +9,7 @@ from sqlmodel import select
 from backend.app.main import app
 from backend.app.models import Account, LoginSession, Role, utcnow
 
-from .conftest import MANAGER_PASSWORD, login
+from .conftest import EXAMINER_PASSWORD, MANAGER_PASSWORD, login
 
 ALREADY = "This account is already signed in on another computer. Log out there first, or ask the Exam Manager to reset the login."
 ENDED = "Your session has ended. Please log in again."
@@ -60,7 +60,7 @@ def test_same_browser_can_log_in_again(client, student):
 
 def test_switching_user_on_a_shared_pc(client, other_browser, student, examiner):
     login(client, "S1")
-    login(client, "E001")  # no logout: the student's session ends
+    login(client, "E001", EXAMINER_PASSWORD)  # no logout: the student's session ends
     assert post_login(other_browser, "S1").status_code == 200
     login(other_browser, "S1")
     assert post_login(client, "S1").status_code == 409  # now active on the other browser
@@ -110,7 +110,7 @@ def test_manager_resets_login(client, other_browser, student, manager):
 
 
 def test_only_manager_can_reset_login(client, student, examiner):
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     assert client.post(f"/api/accounts/{student.id}/reset-login").status_code == 403
 
 

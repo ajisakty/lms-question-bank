@@ -95,18 +95,58 @@ function setSaveStatus(state) {
   status.className = `badge ${state === "saving" ? "badge-neutral" : "badge-success"}`;
 }
 
-async function saveAnswer(letter) {
-  const q = questions[current];
-  setSaveStatus("saving");
-  try {
-    await api("PUT", `/student/exams/${sessionId}/answers/${q.question_id}`, { selected_answer: letter });
-    q.selected_answer = letter;
-    showQuestion(current);   // re-draw (highlight + number grid); this clears the status,
-    setSaveStatus("saved");  // so "Saved" must be set AFTER it
-  } catch (error) {
-    setSaveStatus("");
-    handleError(error);
+// Saving answers. Per question only ONE request is on its way at a time: a click made meanwhile
+// waits and is sent next (only the latest one). So the server always ends with the student's last
+// click, even when the student clicks A then B quickly. q.selected_answer = what the server has.
+const savesInProgress = new Set();  // promises of questions that are still saving
+
+function isShown(q) {
+  return questions[current] === q && !document.getElementById("question-view").hidden;
+}
+
+/** Re-draw after saving: the options show what the server really has (also after an error). */
+function redrawAfterSave(q, state) {
+  if (isShown(q)) {
+    showQuestion(current);  // this clears the status, so it is set AFTER it
+    setSaveStatus(state);
+  } else {
+    renderGrid();
   }
+}
+
+function saveAnswer(letter) {
+  const q = questions[current];
+  q.nextAnswer = letter;
+  setSaveStatus("saving");
+  if (!q.saving) {
+    q.saving = sendAnswers(q).finally(() => {
+      savesInProgress.delete(q.saving);
+      q.saving = null;
+    });
+    savesInProgress.add(q.saving);
+  }
+}
+
+async function sendAnswers(q) {
+  while (q.nextAnswer !== undefined) {
+    const letter = q.nextAnswer;
+    delete q.nextAnswer;
+    try {
+      await api("PUT", `/student/exams/${sessionId}/answers/${q.question_id}`, { selected_answer: letter });
+      q.selected_answer = letter;
+    } catch (error) {
+      delete q.nextAnswer;
+      redrawAfterSave(q, "");  // un-tick the option that was NOT saved
+      handleError(error);
+      return;
+    }
+  }
+  redrawAfterSave(q, "saved");
+}
+
+/** Wait until every answer that is still on its way is saved (before submitting). */
+async function waitForSaves() {
+  while (savesInProgress.size) await Promise.allSettled([...savesInProgress]);
 }
 
 // ---------- Review & submit ----------
@@ -138,6 +178,7 @@ async function submit(timeIsUp = false) {
   }
   finished = true;
   try {
+    await waitForSaves();  // the last click must reach the server before the submit
     await api("POST", `/student/exams/${sessionId}/submit`);
   } catch (error) {
     // even if this fails, the server submits automatically when the time is up

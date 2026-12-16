@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from backend.app import presence
 from backend.app.main import app
 
-from .conftest import MANAGER_PASSWORD, login
+from .conftest import EXAMINER_PASSWORD, MANAGER_PASSWORD, login
 from .test_exam_setup import full_stock, master_data  # noqa: F401 (fixtures)
 from .test_exam_taking import exam_id, start  # noqa: F401 (fixture)
 
@@ -48,7 +48,7 @@ def test_student_login_refused_while_closed(client, session, closed):
 
 
 def test_staff_can_sign_in_while_closed(client, examiner, manager, closed):
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     login(client, "M001", MANAGER_PASSWORD)
 
 
@@ -89,7 +89,7 @@ def test_status_lists_who_is_online(client, exam_id, manager_browser):  # noqa: 
 
 
 def test_only_manager_can_use_server_endpoints(client, examiner):
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     assert client.get("/api/server/status").status_code == 403
     assert client.put("/api/server/student-access", json={"open": True}).status_code == 403
 

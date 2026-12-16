@@ -3,6 +3,9 @@
     GET /api/exam-sessions/{id}/results            -> summary + one row per participant
     GET /api/exam-sessions/{id}/question-analysis  -> per question: how many answered correctly
     GET /api/exam-sessions/{id}/results/export     -> both as Excel
+    GET /api/exam-sessions/{id}/participants/{pid}/answers      -> what one student answered
+    GET /api/exam-sessions/{id}/participants/{pid}/answers/pdf  -> the same as PDF (proof for the student)
+    GET /api/exam-sessions/{id}/answers/pdf        -> answer sheets of all submitted students, one PDF
 
 Results are calculated when a student submits (see finish_participant in exam_sessions.py).
 Only submitted participants are counted.
@@ -15,18 +18,24 @@ from openpyxl import Workbook
 from sqlmodel import Session, SQLModel, select
 
 from .. import config
+from ..answer_sheet_pdf import SheetData, SheetRow, build_answer_sheets
 from ..auth import require_role
 from ..db import get_session
+from ..errors import AppError
 from ..models import (
+    Account,
     Answer,
+    DeliveredQuestion,
     ExamSession,
     ParticipantSession,
     ParticipantStatus,
     Question,
+    Result,
     Role,
     SessionQuestion,
 )
-from .exam_sessions import ParticipantOut, get_exam_session, list_participants
+from ..pdf_common import pdf_response, safe_filename
+from .exam_sessions import ParticipantOut, get_exam_session, get_participant, list_participants
 from .question_excel import add_row, set_widths, xlsx_response
 
 router = APIRouter(
@@ -65,6 +74,37 @@ class QuestionAnalysisOut(SQLModel):
     correct_count: int
     percent_correct: float | None
     option_counts: dict[str, int]  # how many chose A / B / C / D, plus "blank"
+
+
+class AnswerItemOut(SQLModel):
+    number: int                  # the number the student saw (their own shuffled order)
+    question_id: int
+    code: str
+    ata_chapter: str
+    question_text: str
+    options: dict[str, str]
+    selected_answer: str | None
+    correct_answer: str
+    status: str                  # correct / wrong / blank
+
+
+class AnswerSheetOut(SQLModel):
+    participant_id: int
+    id_number: str
+    name: str
+    title: str
+    exam_number: str
+    course_code: str
+    started_at: datetime | None
+    submitted_at: datetime | None
+    submit_type: str | None
+    total_questions: int
+    correct_count: int
+    wrong_count: int             # answered, but wrong
+    blank_count: int             # not answered
+    score: int
+    passed: bool
+    items: list[AnswerItemOut]
 
 
 # ======================= Helpers =======================
@@ -129,6 +169,63 @@ def minutes_seconds(seconds: int | None) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
+def answer_sheet(session: Session, exam: ExamSession, participant: ParticipantSession) -> AnswerSheetOut:
+    """Every question in the order the student got it, with the student's answer and the key."""
+    result = session.exec(select(Result).where(Result.participant_session_id == participant.id)).first()
+    if result is None:
+        raise AppError("NOT_SUBMITTED", "This student has not submitted the exam yet", 409)
+    account = session.get(Account, participant.account_id)
+    delivered = session.exec(
+        select(DeliveredQuestion, Question)
+        .join(Question, Question.id == DeliveredQuestion.question_id)
+        .where(DeliveredQuestion.participant_session_id == participant.id)
+        .order_by(DeliveredQuestion.display_number)
+    ).all()
+    chosen = {a.question_id: a.selected_answer for a in session.exec(
+        select(Answer).where(Answer.participant_session_id == participant.id)).all()}
+
+    items = []
+    for row, q in delivered:
+        selected = chosen.get(q.id) or None
+        status = "blank" if selected is None else ("correct" if selected == q.correct_answer else "wrong")
+        items.append(AnswerItemOut(
+            number=row.display_number, question_id=q.id, code=q.code or "", ata_chapter=q.ata_chapter,
+            question_text=q.question_text, options=q.options, selected_answer=selected,
+            correct_answer=q.correct_answer, status=status,
+        ))
+    return AnswerSheetOut(
+        participant_id=participant.id, id_number=account.id_number, name=account.name,
+        title=exam.title, exam_number=exam.exam_number, course_code=exam.course_code,
+        started_at=participant.started_at, submitted_at=participant.submitted_at,
+        submit_type=participant.submit_type.value if participant.submit_type else None,
+        total_questions=result.total_questions,
+        correct_count=result.correct_count,
+        wrong_count=sum(i.status == "wrong" for i in items),
+        blank_count=sum(i.status == "blank" for i in items),
+        score=result.score, passed=result.passed, items=items,
+    )
+
+
+def sheet_data(sheet: AnswerSheetOut) -> SheetData:
+    submitted = local_time(sheet.submitted_at)
+    if sheet.submit_type and sheet.submit_type != "manual":
+        submitted += f" ({sheet.submit_type.replace('_', ' ')})"
+    return SheetData(
+        id_number=sheet.id_number, name=sheet.name,
+        date=sheet.started_at.astimezone().strftime("%d %B %Y") if sheet.started_at else "-",
+        submitted=submitted or "-", course_code=sheet.course_code,
+        exam=f"{sheet.title} — Examination {sheet.exam_number}",
+        correct_count=sheet.correct_count, wrong_count=sheet.wrong_count, blank_count=sheet.blank_count,
+        score=sheet.score, passed=sheet.passed,
+        rows=[SheetRow(i.number, i.code, i.ata_chapter, i.selected_answer, i.correct_answer, i.status)
+              for i in sheet.items],
+    )
+
+
+def exam_file_name(exam: ExamSession, prefix: str) -> str:
+    return safe_filename(f"{prefix}_{exam.course_code}_exam{exam.exam_number}")
+
+
 # ======================= Endpoints =======================
 
 @router.get("/{session_id}/results", response_model=ResultsOut)
@@ -188,3 +285,37 @@ def export_results(session_id: int, session: Session = Depends(get_session)):
 
     filename = f"results_{exam.course_code}_exam{exam.exam_number}.xlsx".replace(" ", "_").replace("/", "-")
     return xlsx_response(workbook, filename)
+
+
+@router.get("/{session_id}/participants/{participant_id}/answers", response_model=AnswerSheetOut)
+def get_answer_sheet(session_id: int, participant_id: int, session: Session = Depends(get_session)):
+    exam = get_exam_session(session, session_id)
+    list_participants(session_id, session)  # make sure expired students are submitted first
+    return answer_sheet(session, exam, get_participant(session, exam, participant_id))
+
+
+@router.get("/{session_id}/participants/{participant_id}/answers/pdf")
+def export_answer_sheet(session_id: int, participant_id: int, session: Session = Depends(get_session)):
+    exam = get_exam_session(session, session_id)
+    list_participants(session_id, session)
+    sheet = answer_sheet(session, exam, get_participant(session, exam, participant_id))
+    pdf = build_answer_sheets([sheet_data(sheet)], title=f"Answer sheet {sheet.id_number}")
+    return pdf_response(pdf, exam_file_name(exam, f"answers_{safe_filename(sheet.id_number)}") + ".pdf")
+
+
+@router.get("/{session_id}/answers/pdf")
+def export_all_answer_sheets(session_id: int, session: Session = Depends(get_session)):
+    exam = get_exam_session(session, session_id)
+    list_participants(session_id, session)
+    submitted = session.exec(
+        select(ParticipantSession)
+        .join(Account, Account.id == ParticipantSession.account_id)
+        .join(Result, Result.participant_session_id == ParticipantSession.id)
+        .where(ParticipantSession.session_id == exam.id)
+        .order_by(Account.id_number)
+    ).all()
+    if not submitted:
+        raise AppError("NOT_SUBMITTED", "No student has submitted this exam yet", 409)
+    sheets = [sheet_data(answer_sheet(session, exam, p)) for p in submitted]
+    pdf = build_answer_sheets(sheets, title=f"Answer sheets {exam.course_code}")
+    return pdf_response(pdf, exam_file_name(exam, "answer_sheets") + ".pdf")

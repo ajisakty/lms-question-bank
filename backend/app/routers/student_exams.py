@@ -36,7 +36,7 @@ from ..models import (
     SubmitType,
     utcnow,
 )
-from .exam_sessions import finish_participant, render_instructions
+from .exam_sessions import claim_status, finish_participant, render_instructions
 
 router = APIRouter(prefix="/student/exams", tags=["student exams"])
 student_only = require_role(Role.student)
@@ -228,17 +228,24 @@ def start_exam(
         raise AppError("INVALID_STATUS_TRANSITION", "The exam is not open yet. Wait for the Exam Manager.", 409)
 
     tokens = browser_tokens(request)
+    first_start = False
     if participant.status == ParticipantStatus.registered:
-        if not has_agreed(session, participant):
-            if not (data and data.agreed):
-                raise AppError("VALIDATION_ERROR", "Please agree to the Examination Agreement first", 422)
+        agreed_before = has_agreed(session, participant)
+        if not agreed_before and not (data and data.agreed):
+            raise AppError("VALIDATION_ERROR", "Please agree to the Examination Agreement first", 422)
+        # Two Start requests at once (double click, two tabs): only one starts the exam.
+        first_start = claim_status(session, participant, ParticipantStatus.registered, ParticipantStatus.in_progress)
+        if first_start and not agreed_before:
             session.add(ExamAgreement(participant_session_id=participant.id))
+
+    if first_start:
         now = utcnow()
-        participant.status = ParticipantStatus.in_progress
         participant.started_at = now
         participant.deadline_at = now + timedelta(seconds=exam.duration_seconds)
         participant.device_token = secrets.token_hex(16)
         shuffle_questions(session, exam, participant)
+    elif participant.status != ParticipantStatus.in_progress:
+        raise exam_finished()  # submitted by another request in the meantime
     elif participant.device_token is None:
         participant.device_token = secrets.token_hex(16)  # re-login allowed by the Exam Manager
     elif tokens.get(str(participant.id)) != participant.device_token:

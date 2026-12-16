@@ -9,10 +9,12 @@ Status flow: draft -> open -> closed.
 import random
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import update
 from sqlmodel import Session, SQLModel, col, func, select
 
 from .. import config
+from ..audit import audit
 from ..auth import end_login_session, require_role
 from ..db import get_session
 from ..errors import AppError
@@ -20,6 +22,7 @@ from ..models import (
     Account,
     AircraftType,
     Answer,
+    AuditAction,
     ExamBlueprint,
     ExamSession,
     ParticipantSession,
@@ -199,11 +202,32 @@ def calculate_score(correct_count: int, total: int) -> tuple[int, bool]:
     return score, passed
 
 
-def finish_participant(session: Session, exam: ExamSession, participant: ParticipantSession, submit_type: SubmitType) -> None:
+def claim_status(session: Session, participant: ParticipantSession,
+                 old: ParticipantStatus, new: ParticipantStatus) -> bool:
+    """Move the participant from `old` to `new` in ONE conditional UPDATE, so that of two requests
+    arriving at the same moment (Submit while the time runs out, Close session, a double Start)
+    only one goes on. False = another request changed the status first; `participant` is then
+    reloaded with the current values. Does NOT commit."""
+    result = session.execute(
+        update(ParticipantSession)
+        .where(ParticipantSession.id == participant.id, ParticipantSession.status == old)
+        .values(status=new)
+    )
+    if result.rowcount == 0:
+        session.refresh(participant)
+        return False
+    participant.status = new
+    return True
+
+
+def finish_participant(session: Session, exam: ExamSession, participant: ParticipantSession, submit_type: SubmitType) -> bool:
     """Submit an exam and save the result. Does NOT commit.
 
     If the deadline has already passed, it counts as a timeout and the submit time is the deadline.
+    Returns False (and changes nothing) when the exam was already submitted by another request.
     """
+    if not claim_status(session, participant, ParticipantStatus.in_progress, ParticipantStatus.submitted):
+        return False
     now = utcnow()
     if participant.deadline_at and now >= participant.deadline_at:
         submit_type = SubmitType.timeout
@@ -216,7 +240,6 @@ def finish_participant(session: Session, exam: ExamSession, participant: Partici
     ).one()
     score, passed = calculate_score(correct, exam.question_count)
 
-    participant.status = ParticipantStatus.submitted
     participant.submitted_at = now
     participant.submit_type = submit_type
     participant.device_token = None
@@ -230,6 +253,7 @@ def finish_participant(session: Session, exam: ExamSession, participant: Partici
         passed=passed,
         duration_seconds=int((now - participant.started_at).total_seconds()),
     ))
+    return True
 
 
 def participant_out(session: Session, participant: ParticipantSession) -> ParticipantOut:
@@ -545,7 +569,13 @@ def remove_participant(session_id: int, participant_id: int, session: Session = 
 
 
 @router.post("/{session_id}/participants/{participant_id}/allow-relogin", response_model=ParticipantOut)
-def allow_relogin(session_id: int, participant_id: int, session: Session = Depends(get_session)):
+def allow_relogin(
+    session_id: int,
+    participant_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: Account = Depends(require_role(Role.exam_manager)),
+):
     """Unlock the exam so the student can continue on another computer. The timer keeps running."""
     exam = get_exam_session(session, session_id)
     participant = get_participant(session, exam, participant_id)
@@ -553,6 +583,9 @@ def allow_relogin(session_id: int, participant_id: int, session: Session = Depen
         raise AppError("INVALID_STATUS_TRANSITION", "Only a student who is taking the exam can be unlocked", 409)
     participant.device_token = None
     end_login_session(session, participant.account_id)  # the student can sign in on the other computer
+    student = session.get(Account, participant.account_id)
+    audit(session, AuditAction.allow_relogin, request, by=user, id_number=student.id_number,
+          detail=f"{exam.title} — Examination {exam.exam_number}")
     session.add(participant)
     session.commit()
     session.refresh(participant)

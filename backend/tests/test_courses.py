@@ -4,7 +4,7 @@ import pytest
 
 from backend.app.models import Account, AircraftType, CourseMaterial, ExamSession, Role
 
-from .conftest import login
+from .conftest import EXAMINER_PASSWORD, login
 
 
 @pytest.fixture(autouse=True)
@@ -54,7 +54,7 @@ def test_course_requires_valid_aircraft_and_title(manager_client, changes):
 
 
 def test_examiner_and_student_cannot_manage_courses(client, examiner, students):
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     assert client.get("/api/courses").status_code == 403
     login(client, "S1")
     assert client.get("/api/courses").status_code == 403

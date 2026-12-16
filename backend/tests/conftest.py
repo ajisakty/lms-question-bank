@@ -8,13 +8,27 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402
 
-from backend.app import presence  # noqa: E402
+from backend.app import auth, login_limits, presence  # noqa: E402
 from backend.app.cli import create_manager  # noqa: E402
 from backend.app.db import engine, init_db  # noqa: E402
 from backend.app.main import app  # noqa: E402
 from backend.app.models import Account, Role  # noqa: E402
 
 MANAGER_PASSWORD = "secret123"
+EXAMINER_PASSWORD = "examiner123"
+
+# Real logins use 600,000 PBKDF2 rounds (slow on purpose). Tests hash many passwords, so they use
+# fewer; verify_password reads the round count from the stored hash, so the logic is the same.
+auth.PBKDF2_ITERATIONS = 1_000
+
+
+def make_examiner(session, id_number="E001", name="Examiner One", password=EXAMINER_PASSWORD):
+    account = Account(id_number=id_number, name=name, role=Role.examiner,
+                      password_hash=auth.hash_password(password) if password else None)
+    session.add(account)
+    session.commit()
+    session.refresh(account)
+    return account
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +38,7 @@ def fresh_db():
     init_db()
     presence.set_student_access(True)
     presence.last_ip.clear()
+    login_limits.reset()
     yield
 
 
@@ -46,11 +61,7 @@ def manager(session):
 
 @pytest.fixture
 def examiner(session):
-    account = Account(id_number="E001", name="Examiner One", role=Role.examiner)
-    session.add(account)
-    session.commit()
-    session.refresh(account)
-    return account
+    return make_examiner(session)
 
 
 def login(client, id_number, password=None):
@@ -67,5 +78,5 @@ def manager_client(client, manager):
 
 @pytest.fixture
 def examiner_client(client, examiner):
-    login(client, examiner.id_number)
+    login(client, examiner.id_number, EXAMINER_PASSWORD)
     return client

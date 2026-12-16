@@ -140,17 +140,19 @@ Semua endpoint **wajib login**, kecuali `POST /auth/login`.
 | POST | `/auth/logout` | — | 204 |
 | GET | `/auth/me` | — | user yang sedang login |
 
-- Form login: kolom **ID Number** + kolom **Password** (keterangan: "Exam Manager only").
-- `exam_manager` → password wajib & harus cocok. `examiner` → password diabaikan.
+- Form login: kolom **ID Number** + kolom **Password** (keterangan: "Exam Manager and Examiners").
+- `exam_manager` & `examiner` → password wajib & harus cocok (examiner tanpa password → 401 sampai Exam Manager mengisinya). `student` → password diabaikan.
 - ID tidak ada / akun nonaktif / password salah → 401, pesan: `Invalid ID number or password`.
+- Terlalu banyak salah dari satu komputer (5× untuk satu ID / 20× total dalam 5 menit) → 429 `TOO_MANY_ATTEMPTS`. Setiap login (berhasil/salah/ditolak) dan logout dicatat di `audit_log`.
 - Sesi: `SessionMiddleware` dari Starlette, isi `request.session["account_id"]`.
 
 ### Accounts (Exam Manager)
 | Method | Endpoint | Body | Hasil |
 |---|---|---|---|
 | GET | `/accounts` | query: `role`, `search` | list akun (tanpa password_hash) |
-| POST | `/accounts` | `{ id_number, name }` | akun baru, role selalu `examiner` |
-| PUT | `/accounts/{id}` | `{ name, is_active }` | akun ter-update (hanya akun examiner) |
+| POST | `/accounts` | `{ id_number, name, role, password }` | akun baru (`examiner`/`student`); `password` wajib (min. 6) untuk examiner, diabaikan untuk student |
+| PUT | `/accounts/{id}` | `{ name, is_active }` | akun ter-update (hanya akun examiner/student) |
+| PUT | `/accounts/{id}/password` | `{ password }` | set/reset password examiner (min. 6), sekaligus mengakhiri sesi loginnya; `AccountOut.has_password` |
 
 Tidak ada hapus akun — pakai `is_active = false`.
 
@@ -292,6 +294,7 @@ Semua di bawah `/api`. Aturan lengkap: `AGENT.md` bagian "Fase 2 — Ujian".
 | GET/POST | `/exam-sessions/{id}/participants` · DELETE `/participants/{pid}` · POST `/participants/{pid}/allow-relogin` (juga mengakhiri sesi login siswa) | Exam Manager |
 | POST | `/accounts/{id}/reset-login` — akhiri sesi login akun (204); `GET /accounts` menyertakan `logged_in` | Exam Manager |
 | GET | `/server/status` → `{ student_access, addresses, online }` · PUT `/server/student-access` `{ open }` | Exam Manager |
+| GET | `/server/audit-log?search=&action=&limit=` → log audit terbaru dulu `[{ at, action, id_number, name, by_name, ip, detail }]` | Exam Manager |
 | GET | `/exam-sessions/{id}/results`, `/question-analysis`, `/results/export` | Exam Manager |
 | GET | `/accounts/student-import-template` · POST `/accounts/import-students` | Exam Manager |
 | GET | `/student/exams` · `/student/exams/{session_id}` (persiapan) | Student |
@@ -396,6 +399,29 @@ Desain: `docs/superpowers/specs/2026-12-16-lms-courses-materials-design.md` · R
 - [x] API course, siswa, sesi terhubung; API materi (cek isi file, maks 200 MB, file aman + catat view); progress; My Courses
 - [x] Halaman Courses + detail course (Exam Manager); My Courses + halaman course (Student)
 - [x] Test backend (`test_courses.py`, `test_materials.py`, `test_course_progress.py`) + cek browser
+
+## Fase 3b — Naskah PDF, jawaban siswa & Exam Analysis (dari `issue.md`, referensi `exam-generator/`)
+
+Keputusan user (16 Des 2026): tambah library **reportlab**; rate kumulatif = **rata-rata rate per sesi**; Need Evaluation mulai dari **3 kali** muncul; nilai tetap **FLOOR bilangan bulat** di semua tampilan & laporan; tidak ada file kunci jawaban terpisah.
+
+### API Fase 3b
+| Method | Endpoint | Body / query | Akses |
+|---|---|---|---|
+| GET | `/exam-sessions/{id}/paper/A`, `/exam-sessions/{id}/paper/B` | — → PDF naskah soal (409 kalau belum ada soal) | Exam Manager |
+| GET | `/exam-sessions/{id}/participants/{pid}/answers` | — → jawaban 1 siswa (urutan nomor siswa; 409 kalau belum submit) | Exam Manager |
+| GET | `/exam-sessions/{id}/participants/{pid}/answers/pdf` | — → PDF lembar jawaban 1 siswa | Exam Manager |
+| GET | `/exam-sessions/{id}/answers/pdf` | — → PDF semua siswa yang sudah submit | Exam Manager |
+| GET | `/question-analysis` | query `search`, `aircraft_type`, `ata_chapter`, `status` (`need_evaluation`/`normal`) | Exam Manager |
+| GET | `/question-analysis/detail` | query `code` → riwayat kemunculan + evaluasi + versi | Exam Manager |
+| POST | `/question-analysis/evaluations` | `{ code, decision: keep\|revise, note }` (hanya status Need Evaluation) | Exam Manager |
+
+### Checklist
+- [x] reportlab + font Carlito (`frontend/static/fonts`), helper `pdf_common.py`
+- [x] Naskah soal Set A/B (`exam_paper_pdf.py`, tampilan = referensi, gambar soal ikut, Set B stabil) + tombol di detail sesi
+- [x] Jawaban per siswa (dialog **Answers** di tabel peserta) + PDF per siswa / semua siswa (`answer_sheet_pdf.py`)
+- [x] Tabel `question_evaluation`; statistik per kode soal (`question_stats.py`); halaman **Exam Analysis** + detail + form evaluasi
+- [x] Test: `test_exam_paper.py`, `test_answer_sheets.py`, `test_question_analysis.py`
+- [ ] Cek di browser (export Set A/B, dialog Answers + PDF, halaman Exam Analysis + evaluasi)
 
 ## Fase 3 — LMS Penuh (lanjutan, belum dibahas)
 

@@ -28,12 +28,17 @@ function renderRow(account) {
     ? '<span class="badge badge-success">Active</span>'
     : '<span class="badge badge-neutral">Inactive</span>';
   const signedIn = account.logged_in ? ' <span class="badge badge-info">Signed in</span>' : "";
+  const noPassword = account.role === "examiner" && !account.has_password
+    ? ' <span class="badge badge-neutral" title="This examiner cannot sign in until a password is set">No password</span>' : "";
+  const setPassword = account.role === "examiner"
+    ? `<button class="btn-secondary btn-sm text-primary" data-action="password" data-id="${account.id}" data-name="${escapeHtml(account.name)}">${account.has_password ? "Reset password" : "Set password"}</button>` : "";
   const reset = account.logged_in && account.id !== me.id ? `<button class="btn-secondary btn-sm text-revision hover:bg-revision-container" data-action="reset-login" data-id="${account.id}" data-name="${escapeHtml(account.name)}">Reset login</button>` : "";
 
   // Exam Manager accounts are managed via the setup tool, not here (only Reset login).
   const actions = account.role === "exam_manager" ? (reset || '<span class="muted">—</span>') : `
     <div class="inline-flex items-center gap-gutter-xs">
       ${reset}
+      ${setPassword}
       <button class="btn-secondary btn-sm text-primary" data-action="rename" data-id="${account.id}" data-name="${escapeHtml(account.name)}">Edit name</button>
       <button class="btn-secondary btn-sm ${account.is_active ? "text-retired hover:bg-retired-container" : "border-success text-success hover:bg-success-container"}" data-action="toggle" data-id="${account.id}" data-active="${account.is_active}">
         ${account.is_active ? "Deactivate" : "Activate"}
@@ -45,10 +50,21 @@ function renderRow(account) {
       <td class="code">${escapeHtml(account.id_number)}</td>
       <td>${escapeHtml(account.name)}</td>
       <td class="font-label text-label-md">${ROLE_LABELS[account.role] || account.role}</td>
-      <td>${status}${signedIn}</td>
+      <td>${status}${signedIn}${noPassword}</td>
       <td class="text-right">${actions}</td>
     </tr>`;
 }
+
+// Examiners sign in with a password (set here); students have none.
+const newRole = document.getElementById("new-role");
+const newPassword = document.getElementById("new-password");
+function showPasswordField() {
+  const examiner = newRole.value === "examiner";
+  document.getElementById("new-password-field").hidden = !examiner;
+  newPassword.required = examiner;
+}
+newRole.addEventListener("change", showPasswordField);
+addForm.addEventListener("reset", () => setTimeout(showPasswordField));
 
 addForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -56,7 +72,8 @@ addForm.addEventListener("submit", async (event) => {
     const account = await api("POST", "/accounts", {
       id_number: document.getElementById("new-id-number").value,
       name: document.getElementById("new-name").value,
-      role: document.getElementById("new-role").value,
+      role: newRole.value,
+      password: newRole.value === "examiner" ? newPassword.value : null,
     });
     showMessage(addMessage, `${ROLE_LABELS[account.role]} ${account.name} (${account.id_number}) added.`, "success");
     addForm.reset();
@@ -82,6 +99,15 @@ rows.addEventListener("click", async (event) => {
       const isActive = button.dataset.active === "true";
       if (isActive && !(await confirmDialog({ title: "Deactivate account?", message: "The user will no longer be able to log in.", confirmLabel: "Deactivate", danger: true }))) return;
       await api("PUT", `/accounts/${id}`, { is_active: !isActive });
+    } else if (button.dataset.action === "password") {
+      const password = await confirmDialog({
+        title: `Password for ${button.dataset.name}`,
+        message: "At least 6 characters. Give it to the examiner in person. If they are signed in now, they are signed out.",
+        input: "password", inputLabel: "New password", confirmLabel: "Save password",
+      });
+      if (password === null) return;
+      await api("PUT", `/accounts/${id}/password`, { password });
+      showMessage(listMessage, `Password saved for ${button.dataset.name}.`, "success");
     } else if (button.dataset.action === "reset-login") {
       if (!(await confirmDialog({
         title: "Reset login?",

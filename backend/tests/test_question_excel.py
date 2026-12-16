@@ -6,7 +6,7 @@ from openpyxl import Workbook, load_workbook
 from backend.app.models import Account, AircraftType, AtaChapter, AtaSubChapter, Role
 from backend.app.routers.question_excel import COLUMNS
 
-from .conftest import MANAGER_PASSWORD, login
+from .conftest import EXAMINER_PASSWORD, MANAGER_PASSWORD, login, make_examiner
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -170,13 +170,11 @@ def test_import_bad_files(examiner_client):
 # ---------- export ----------
 
 def test_export_own_questions_with_filters(client, session, examiner):
-    other = Account(id_number="E002", name="Other", role=Role.examiner)
-    session.add(other)
-    session.commit()
+    make_examiner(session, "E002", "Other")
 
-    login(client, "E002")
+    login(client, "E002", EXAMINER_PASSWORD)
     do_import(client, make_xlsx([row(question_text="Other examiner")]))
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     assert do_import(client, make_xlsx([row(question_text="Mine 20")])).status_code == 200
     created = client.post("/api/questions", json={
         "question_text": "=1+1", "options": {"A": "1", "B": "2", "C": "3"},
@@ -204,7 +202,7 @@ def test_export_own_questions_with_filters(client, session, examiner):
 
 
 def test_manager_exports_everything(client, examiner, manager):
-    login(client, "E001")
+    login(client, "E001", EXAMINER_PASSWORD)
     do_import(client, make_xlsx([row()]))
     login(client, "M001", MANAGER_PASSWORD)
     do_import(client, make_xlsx([row("M-1")]))

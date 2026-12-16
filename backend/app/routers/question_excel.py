@@ -160,12 +160,14 @@ def download_template(
 
 
 @router.post("/import")
-async def import_questions(
+def import_questions(
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
     user: Account = Depends(staff_only),
 ):
-    data = await file.read(MAX_IMPORT_BYTES + 1)
+    # Plain `def` (not async): FastAPI runs it in a worker thread, so the slow, blocking work
+    # below (parsing, SQLite, disk writes) never freezes the server for the other computers.
+    data = file.file.read(MAX_IMPORT_BYTES + 1)
     if len(data) > MAX_IMPORT_BYTES:
         raise AppError("VALIDATION_ERROR", "File must be 10 MB or smaller", 422)
     try:

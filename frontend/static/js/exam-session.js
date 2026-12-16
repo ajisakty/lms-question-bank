@@ -56,6 +56,8 @@ async function loadParticipants() {
   document.getElementById("participant-rows").innerHTML = participants.map((p) => {
     const actions = [
       isDraft ? `<button class="btn-secondary btn-sm border-error text-error hover:bg-error-container" data-remove="${p.id}">Remove</button>` : "",
+      p.status === "submitted"
+        ? `<button class="btn-secondary btn-sm text-primary" data-answers="${p.id}" title="What the student answered (can be downloaded as PDF)">Answers</button>` : "",
       p.status === "in_progress" && p.device_locked
         ? `<button class="btn-secondary btn-sm border-revision text-revision hover:bg-revision-container" data-relogin="${p.id}" title="Let the student continue on another computer">Allow re-login</button>` : "",
     ].join("");
@@ -81,7 +83,10 @@ async function loadParticipants() {
 function renderSummary(s) {
   const box = document.getElementById("results-summary");
   const exportButton = document.getElementById("export-btn");
+  const sheetsButton = document.getElementById("export-sheets-btn");
   box.hidden = exportButton.hidden = currentSession.status === "draft";
+  sheetsButton.hidden = !s.submitted;
+  sheetsButton.href = `/api/exam-sessions/${sessionId}/answers/pdf`;
   const item = (label, value, color = "") => `<span class="${color}">${label} <strong class="font-semibold">${value}</strong></span>`;
   const items = [
     item("Submitted", `${s.submitted} of ${s.participants}`),
@@ -132,6 +137,9 @@ function renderStudentList() {
 
 async function loadQuestionsAndInstructions(questionCount) {
   const instructions = document.getElementById("instructions");
+  document.getElementById("paper-buttons").hidden = !questionCount;
+  document.getElementById("paper-a-btn").href = `/api/exam-sessions/${sessionId}/paper/A`;
+  document.getElementById("paper-b-btn").href = `/api/exam-sessions/${sessionId}/paper/B`;
   if (!questionCount) {
     instructions.textContent = "Generate the questions first.";
     document.getElementById("question-rows").innerHTML = "";
@@ -218,7 +226,8 @@ document.getElementById("add-participants-btn").addEventListener("click", async 
 document.getElementById("participant-rows").addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  const { remove, relogin } = button.dataset;
+  const { remove, relogin, answers } = button.dataset;
+  if (answers) return openAnswers(answers);
   if (!remove && !relogin) return;
   try {
     if (remove) {
@@ -232,6 +241,58 @@ document.getElementById("participant-rows").addEventListener("click", async (eve
   } catch (error) {
     showMessage(participantMessage, error.message);
   }
+});
+
+// ---------- Answers of one student ----------
+const answersDialog = document.getElementById("answers-dialog");
+const ANSWER_STATUS = {
+  correct: ["Correct", "badge-success"],
+  wrong: ["Incorrect", "badge-error"],
+  blank: ["Blank", "badge-neutral"],
+};
+
+async function openAnswers(participantId) {
+  try {
+    const sheet = await api("GET", `/exam-sessions/${sessionId}/participants/${participantId}/answers`);
+    document.getElementById("answers-title").textContent = `${sheet.id_number} — ${sheet.name}`;
+    document.getElementById("answers-meta").textContent =
+      `Started ${formatShortDate(sheet.started_at)} · Submitted ${formatShortDate(sheet.submitted_at)}` +
+      (sheet.submit_type && sheet.submit_type !== "manual" ? ` (${sheet.submit_type.replace("_", " ")})` : "") +
+      " · Question numbers as the student saw them";
+    const item = (label, value, color = "") => `<span class="${color}">${label} <strong class="font-semibold">${value}</strong></span>`;
+    document.getElementById("answers-summary").innerHTML = [
+      item("Correct", `${sheet.correct_count} / ${sheet.total_questions}`, "text-on-success-container"),
+      item("Incorrect", sheet.wrong_count, "text-on-error-container"),
+      item("Blank", sheet.blank_count),
+      item("Score", sheet.score),
+      sheet.passed ? '<span class="badge badge-success">PASS</span>' : '<span class="badge badge-error">REMEDIAL</span>',
+    ].join(DOT);
+    document.getElementById("answers-rows").innerHTML = sheet.items.map((q) => {
+      const [label, style] = ANSWER_STATUS[q.status];
+      const options = Object.entries(q.options).map(([key, text]) =>
+        `<span class="${key === q.correct_answer ? "font-semibold text-on-success-container" : key === q.selected_answer ? "text-error" : ""}">${key}. ${escapeHtml(text)}</span>`).join("<br>");
+      return `<tr class="${q.status === "correct" ? "" : "bg-error-container/30"}">
+        <td class="tabular-nums">${q.number}</td>
+        <td class="whitespace-nowrap"><a class="code link" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
+        <td class="tabular-nums">${escapeHtml(q.ata_chapter)}</td>
+        <td class="min-w-[16rem]">${escapeHtml(q.question_text)}<div class="mt-gutter-xs text-body-md muted">${options}</div></td>
+        <td class="font-mono text-mono-md">${q.selected_answer ? escapeHtml(q.selected_answer) : NONE}</td>
+        <td class="font-mono text-mono-md text-on-success-container">${escapeHtml(q.correct_answer)}</td>
+        <td><span class="badge ${style}">${label}</span></td>
+      </tr>`;
+    }).join("");
+    document.getElementById("answers-pdf-btn").href = `/api/exam-sessions/${sessionId}/participants/${participantId}/answers/pdf`;
+    answersDialog.hidden = false;
+  } catch (error) {
+    showMessage(participantMessage, error.message);
+  }
+}
+
+answersDialog.addEventListener("click", (event) => {
+  if (event.target === answersDialog || event.target.closest("[data-answers-close]")) answersDialog.hidden = true;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") answersDialog.hidden = true;
 });
 
 document.getElementById("open-btn").addEventListener("click", async () => {

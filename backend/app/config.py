@@ -43,6 +43,7 @@ ALLOWED_MATERIAL_TYPES = {
 }
 
 BACKUP_KEEP = 14
+MIN_PASSWORD_LENGTH = 6  # Exam Manager and Examiner passwords
 SESSION_COOKIE_NAME = "lms_session"
 
 # One login session per account (see AGENT.md "Login"). Pages ping /api/auth/me every 60 s,
@@ -51,9 +52,30 @@ LOGIN_IDLE_SECONDS = 5 * 60
 LOGIN_MAX_SECONDS = 24 * 60 * 60   # at most one day after login
 LOGIN_TOUCH_SECONDS = 30           # write last_seen_at at most this often
 
+# Wrong sign-in attempts (see login_limits.py). Counted per computer, so a student who types the
+# Exam Manager's ID number on purpose cannot lock the Exam Manager out of the server PC.
+LOGIN_MAX_FAILURES_PER_ACCOUNT = 5   # wrong attempts for one ID number from one computer...
+LOGIN_MAX_FAILURES_PER_IP = 20       # ...or for any ID numbers from one computer
+LOGIN_LOCK_SECONDS = 5 * 60          # within this time -> that computer must wait (max. this long)
+
 # ---------- Exams (Phase 2) ----------
 SECONDS_PER_QUESTION = 90  # 1.5 minutes per question
 PASS_PERCENT = 75          # PASS when correct answers >= 75% of all questions
+
+# Exam Analysis (see question_stats.py): a question gets "Need Evaluation" when it appeared at
+# least ANALYSIS_MIN_APPEARANCES times since its last evaluation and its cumulative success rate
+# is below ANALYSIS_LOW_RATE (too hard / unclear) or above ANALYSIS_HIGH_RATE (too easy / leaked).
+# Exactly 50 or 90 is not marked.
+ANALYSIS_MIN_APPEARANCES = 3
+ANALYSIS_LOW_RATE = 50
+ANALYSIS_HIGH_RATE = 90
+
+# Exam paper PDF (Set A / Set B, for an exam on paper). Footer of every page; the year is the
+# year of the export.
+PAPER_ORGANIZATION = "GMF AA Learning Services"
+PAPER_FORM_LABEL = "GMF Form No"
+PAPER_FORM_NO = ""
+PAPER_ISSUE = 1
 
 # Shown to the student before pressing Start. Placeholders are filled automatically
 # (see AGENT.md "Halaman persiapan").

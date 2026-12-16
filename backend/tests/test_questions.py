@@ -7,7 +7,7 @@ from PIL import Image
 from backend.app import config
 from backend.app.models import GRAMMAR_CHECKLIST, Account, AircraftType, AtaChapter, AtaSubChapter, Role
 
-from .conftest import MANAGER_PASSWORD, login
+from .conftest import EXAMINER_PASSWORD, MANAGER_PASSWORD, login, make_examiner
 
 
 # ---------- fixtures & helpers ----------
@@ -30,11 +30,7 @@ def master_data(session):
 
 @pytest.fixture
 def other_examiner(session):
-    account = Account(id_number="E002", name="Examiner Two", role=Role.examiner)
-    session.add(account)
-    session.commit()
-    session.refresh(account)
-    return account
+    return make_examiner(session, "E002", "Examiner Two")
 
 
 _code_counter = itertools.count(1)
@@ -76,7 +72,7 @@ def as_manager(client, manager):
 
 
 def as_examiner(client, account):
-    login(client, account.id_number)
+    login(client, account.id_number, EXAMINER_PASSWORD)
 
 
 def png_bytes(size=(10, 10)):

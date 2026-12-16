@@ -478,7 +478,7 @@ def delete_question(
 
 
 @router.post("/{question_id}/image", response_model=QuestionOut)
-async def upload_image(
+def upload_image(
     question_id: int,
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
@@ -486,7 +486,9 @@ async def upload_image(
 ):
     question = get_editable_question(session, question_id, user)
 
-    data = await file.read(config.MAX_IMAGE_BYTES + 1)  # never read more than we allow
+    # Plain `def` (not async): FastAPI runs it in a worker thread, so the slow, blocking work
+    # below (parsing, SQLite, disk writes) never freezes the server for the other computers.
+    data = file.file.read(config.MAX_IMAGE_BYTES + 1)  # never read more than we allow
     if len(data) > config.MAX_IMAGE_BYTES:
         raise AppError("IMAGE_TOO_LARGE", "Image must be 3 MB or smaller", 413)
 
