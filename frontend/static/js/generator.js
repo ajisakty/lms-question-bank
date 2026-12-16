@@ -35,8 +35,12 @@ async function ensureSession(extra) {
 }
 
 function showSessionState() {
-  document.getElementById("session-badge").textContent = session
-    ? `Draft exam #${session.id} (${session.aircraft_type})` : "";
+  const badge = document.getElementById("session-badge");
+  badge.hidden = !session;
+  if (session) {
+    badge.textContent = `${session.status === "draft" ? "Draft" : session.status === "open" ? "Open" : "Closed"} exam #${session.id} (${session.aircraft_type})`;
+    badge.className = `badge ${(SESSION_STATUS[session.status] || [])[1] || "badge-draft"}`;
+  }
   aircraftSelect.disabled = !!session;  // one exam = one aircraft
   blueprintSelect.disabled = !!(session && session.blueprint_id);
 }
@@ -45,15 +49,11 @@ function setMode(newMode) {
   mode = newMode;
   document.getElementById("rules-panel").hidden = mode !== "rules";
   document.getElementById("manual-panel").hidden = mode !== "manual";
-  document.querySelectorAll("#mode-buttons button").forEach((b) => {
-    b.classList.toggle("bg-blue-700", b.dataset.mode === mode);
-    b.classList.toggle("text-white", b.dataset.mode === mode);
-  });
+  document.querySelectorAll(".rule-only").forEach((el) => { el.hidden = mode !== "rules"; });
+  document.querySelectorAll("#mode-buttons button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === mode)));
 }
 
-document.getElementById("mode-buttons").addEventListener("click", (event) => {
-  if (event.target.dataset.mode) setMode(event.target.dataset.mode);
-});
+setupSegmented(document.getElementById("mode-buttons"), setMode);
 
 // ======================= 2a. Rule builder =======================
 
@@ -86,15 +86,14 @@ function refreshStock() {
   stockTimer = setTimeout(async () => {
     const rules = readRules();
     const total = rules.reduce((sum, r) => sum + (r.question_count || 0), 0);
-    document.getElementById("rules-total").textContent =
-      `Total ${total} questions · duration ${formatSeconds(total * 90)}`;
+    document.getElementById("rules-total").innerHTML =
+      `Total <strong class="font-semibold text-on-surface">${total} questions</strong> · duration <strong class="font-semibold text-on-surface">${formatSeconds(total * 90)}</strong>`;
     if (!aircraftSelect.value || !rules.length) return;
     const stock = await api("POST", "/blueprints/stock-check", { aircraft_type: aircraftSelect.value, details: rules });
     [...ruleRows.querySelectorAll("tr")].forEach((row, i) => {
       const s = stock[i];
       const cell = row.querySelector('[data-field="stock"]');
-      cell.textContent = `${s.available} / ${s.question_count}` + (s.sufficient ? " ✔" : " — not enough");
-      cell.className = `whitespace-nowrap text-sm ${s.sufficient ? "text-green-700" : "font-semibold text-red-700"}`;
+      cell.innerHTML = `<span class="badge ${s.sufficient ? "badge-success" : "badge-error"} tabular-nums">${s.available} / ${s.question_count}${s.sufficient ? " ✔" : " — not enough"}</span>`;
     });
   }, 250);
 }
@@ -152,7 +151,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
 });
 
 ruleRows.addEventListener("click", (event) => {
-  if (event.target.dataset.action === "remove-rule") {
+  if (event.target.closest('[data-action="remove-rule"]')) {
     event.target.closest("tr").remove();
     refreshStock();
   }
@@ -168,22 +167,46 @@ aircraftSelect.addEventListener("change", refreshStock);
 const picker = { mode: "multi", oldQuestionId: null, items: [], selected: new Set() };
 const pickerModal = document.getElementById("picker-modal");
 
+let pickerShown = []; // questions visible after the filters
+
 function renderPicker() {
   const search = document.getElementById("picker-search").value.trim().toLowerCase();
   const ata = document.getElementById("picker-ata").value;
   const level = document.getElementById("picker-level").value;
-  const shown = picker.items.filter((q) =>
+  pickerShown = picker.items.filter((q) =>
     (!search || q.code.toLowerCase().includes(search) || q.question_text.toLowerCase().includes(search)) &&
     (!ata || q.ata_chapter === ata) && (!level || String(q.level) === level));
   const type = picker.mode === "multi" ? "checkbox" : "radio";
-  document.getElementById("picker-list").innerHTML = shown.map((q) => `
-    <label class="flex cursor-pointer items-start gap-2 rounded px-2 py-1 hover:bg-blue-50">
-      <input type="${type}" name="picker-item" value="${q.question_id}" class="mt-1" ${picker.selected.has(q.question_id) ? "checked" : ""}>
-      <span><span class="font-mono font-semibold">${escapeHtml(q.code)}</span>
-        <span class="text-gray-500">· ATA ${escapeHtml(q.ata_chapter)} · ${levelLabel(q.level)}</span><br>${escapeHtml(q.question_text)}</span>
-    </label>`).join("") || `<p class="text-gray-500">No questions available.</p>`;
-  document.getElementById("picker-count").textContent =
-    picker.mode === "multi" ? `${picker.selected.size} selected` : "";
+  const inputStyle = type === "checkbox" ? "rounded-sm" : "";
+  document.getElementById("picker-list").innerHTML = pickerShown.map((q) => `
+    <label class="flex cursor-pointer items-start gap-gutter-md px-gutter-lg py-gutter-md hover:bg-surface-container-low">
+      <input type="${type}" name="picker-item" value="${q.question_id}" class="mt-1 ${inputStyle} border-outline text-primary focus:ring-primary" ${picker.selected.has(q.question_id) ? "checked" : ""}>
+      <div class="flex min-w-0 flex-1 flex-col gap-gutter-xs">
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <span class="code">${escapeHtml(q.code)}</span>${DOT}
+          <span class="font-label text-label-md tabular-nums text-on-surface-variant">ATA ${escapeHtml(q.ata_chapter)}</span>${DOT}
+          ${levelBadge(q.level, true)}
+        </div>
+        <p class="font-body text-body-md text-on-surface">${escapeHtml(q.question_text)}</p>
+      </div>
+    </label>`).join("") || '<p class="px-gutter-lg py-gutter-xl text-center text-on-surface-variant">No questions available.</p>';
+  document.getElementById("picker-shown").textContent = picker.mode === "multi"
+    ? `Showing ${pickerShown.length} of ${picker.items.length} approved questions`
+    : `${pickerShown.length} candidate(s)`;
+  updatePickerCount();
+}
+
+function updatePickerCount() {
+  const count = document.getElementById("picker-count");
+  count.hidden = picker.mode !== "multi";
+  count.textContent = `${picker.selected.size} selected`;
+  document.getElementById("picker-select-all").checked =
+    pickerShown.length > 0 && pickerShown.every((q) => picker.selected.has(q.question_id));
+}
+
+function closePicker() {
+  pickerModal.hidden = true;
+  document.body.classList.remove("overflow-hidden");
 }
 
 /** All approved questions of the aircraft (all pages). */
@@ -200,11 +223,11 @@ async function openPicker(pickerMode, oldQuestionId = null) {
   picker.mode = pickerMode;
   picker.oldQuestionId = oldQuestionId;
   showMessage(document.getElementById("picker-message"), "");
-  document.getElementById("picker-select-all").hidden = pickerMode !== "multi";
+  document.getElementById("picker-select-all-label").hidden = pickerMode !== "multi";
   if (pickerMode === "multi") {
     const aircraft = session ? session.aircraft_type : aircraftSelect.value;
     if (!aircraft) throw new Error("Choose the aircraft type first");
-    document.getElementById("picker-title").textContent = `Choose questions (${aircraft}, approved only)`;
+    document.getElementById("picker-title").textContent = `Choose Questions — ${aircraft}`;
     picker.items = await loadApprovedQuestions(aircraft);
     picker.selected = new Set(session && session.question_count
       ? (await api("GET", `/exam-sessions/${session.id}/questions`)).map((q) => q.question_id) : []);
@@ -215,6 +238,7 @@ async function openPicker(pickerMode, oldQuestionId = null) {
   }
   renderPicker();
   pickerModal.hidden = false;
+  document.body.classList.add("overflow-hidden");
 }
 
 document.getElementById("picker-list").addEventListener("change", (event) => {
@@ -222,16 +246,18 @@ document.getElementById("picker-list").addEventListener("change", (event) => {
   if (picker.mode === "single") picker.selected = new Set([id]);
   else if (event.target.checked) picker.selected.add(id);
   else picker.selected.delete(id);
-  document.getElementById("picker-count").textContent = picker.mode === "multi" ? `${picker.selected.size} selected` : "";
+  updatePickerCount();
 });
 for (const id of ["picker-search", "picker-ata", "picker-level"]) {
   document.getElementById(id).addEventListener("input", renderPicker);
 }
-document.getElementById("picker-select-all").addEventListener("click", () => {
-  document.querySelectorAll("#picker-list input").forEach((box) => picker.selected.add(Number(box.value)));
+document.getElementById("picker-select-all").addEventListener("change", (event) => {
+  pickerShown.forEach((q) => (event.target.checked ? picker.selected.add(q.question_id) : picker.selected.delete(q.question_id)));
   renderPicker();
 });
-document.getElementById("picker-close").addEventListener("click", () => { pickerModal.hidden = true; });
+document.getElementById("picker-close").addEventListener("click", closePicker);
+document.getElementById("picker-cancel").addEventListener("click", closePicker);
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !pickerModal.hidden) closePicker(); });
 
 document.getElementById("picker-confirm").addEventListener("click", async () => {
   const pickerMessage = document.getElementById("picker-message");
@@ -248,7 +274,7 @@ document.getElementById("picker-confirm").addEventListener("click", async () => 
       renderPreview(await api("POST", `/exam-sessions/${session.id}/questions/${picker.oldQuestionId}/replace`, { new_question_id: newId }));
       showMessage(message, "Question replaced.", "success");
     }
-    pickerModal.hidden = true;
+    closePicker();
   } catch (error) {
     showMessage(pickerMessage, error.message);
   }
@@ -273,20 +299,21 @@ function renderPreview(questions) {
   document.getElementById("preview-count").textContent = `(${questions.length} questions · ${formatSeconds(questions.length * 90)})`;
   document.getElementById("session-link").href = `/manager/exam-session.html?id=${session.id}`;
   document.getElementById("preview-groups").innerHTML = Object.entries(groups).map(([ata, items]) => `
-    <div>
-      <p class="mb-1 text-sm font-semibold text-gray-700">ATA ${escapeHtml(ata)} (${items.length})</p>
-      <table class="table">
-        <tbody>${items.map((q) => `
-          <tr>
-            <td class="whitespace-nowrap font-mono"><a class="text-blue-700 underline" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
-            <td class="whitespace-nowrap">${levelLabel(q.level)}</td>
-            <td>${escapeHtml(q.question_text)}</td>
-            <td class="whitespace-nowrap text-right">${editable ? `
-              <button class="btn-secondary btn-sm" data-reshuffle="${q.question_id}" title="Replace with another random question (same ATA and level)">Reshuffle</button>
-              <button class="btn-secondary btn-sm" data-pick="${q.question_id}" title="Choose the replacement yourself">Pick</button>` : ""}</td>
-          </tr>`).join("")}
-        </tbody>
-      </table>
+    <div class="flex flex-col gap-gutter-sm">
+      <h3 class="w-fit rounded-sm border border-outline-variant bg-surface-container-low px-gutter-sm py-gutter-xs font-label text-label-lg tabular-nums text-primary">ATA ${escapeHtml(ata)} (${items.length})</h3>
+      <div class="divide-y divide-outline-variant rounded border border-outline-variant">${items.map((q) => `
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md p-gutter-md">
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-gutter-sm">
+            <a class="code link shrink-0" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a>
+            ${levelBadge(q.level)}
+            <span class="font-body text-body-md text-on-surface">${escapeHtml(q.question_text)}</span>
+          </div>
+          ${editable ? `<div class="flex shrink-0 items-center gap-gutter-xs">
+            <button type="button" class="btn-secondary btn-sm text-primary" data-reshuffle="${q.question_id}" title="Replace with another random question (same ATA and level)">Reshuffle</button>
+            <button type="button" class="btn-secondary btn-sm text-primary" data-pick="${q.question_id}" title="Choose the replacement yourself">Pick</button>
+          </div>` : ""}
+        </div>`).join("")}
+      </div>
     </div>`).join("");
 }
 
@@ -296,7 +323,9 @@ async function loadPreview() {
 }
 
 document.getElementById("preview-groups").addEventListener("click", async (event) => {
-  const { reshuffle, pick } = event.target.dataset;
+  const button = event.target.closest("button");
+  if (!button) return;
+  const { reshuffle, pick } = button.dataset;
   if (!reshuffle && !pick) return;
   showMessage(message, "");
   try {

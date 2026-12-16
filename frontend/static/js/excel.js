@@ -31,9 +31,10 @@ document.getElementById("export-btn").addEventListener("click", () => {
 initPage(null).then(async (user) => {
   if (!user) return;
   if (user.role === "student") return (location.href = homePageFor(user.role));
-  document.getElementById("import-note").textContent = user.role === "exam_manager"
-    ? "Questions imported by an Exam Manager are APPROVED immediately (use this to migrate the old question bank)."
-    : "Imported questions are saved as DRAFT and need review by the Exam Manager. If any row is wrong, nothing is imported.";
+  document.getElementById("import-note").innerHTML = (user.role === "exam_manager"
+    ? 'Your imported questions are <strong class="font-semibold text-on-success-container">Approved</strong> immediately (use this to migrate the old question bank).'
+    : 'Your imported questions are saved as <strong class="font-semibold text-on-warning-container">Draft</strong> and need review by the Exam Manager.') +
+    " If any row is wrong, nothing is imported.";
   await Promise.all([
     fillMasterSelect(document.getElementById("export-aircraft"), "aircraft-types", "All aircraft", false),
     fillMasterSelect(document.getElementById("export-ata"), "ata-chapters", "All ATA chapters", false),

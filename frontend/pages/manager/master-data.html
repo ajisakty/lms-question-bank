@@ -7,54 +7,88 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body class="min-h-screen bg-gray-100">
-  <header class="bg-blue-900 text-white">
-    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
-      <span class="mr-4 font-semibold">LMS Question Bank</span>
-      <nav id="nav-links" class="flex gap-1"></nav>
-      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
-      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
-    </div>
-  </header>
+<body class="bg-background font-body text-on-background">
+  <div class="flex min-h-screen bg-background">
 
-  <main class="mx-auto max-w-6xl space-y-6 px-4 py-6">
-    <h1 class="text-2xl font-semibold text-gray-900">Master Data</h1>
-
-    <div class="w-64">
-      <label for="master-type" class="label">Type</label>
-      <select id="master-type" class="input">
-        <option value="aircraft-types">Aircraft Types</option>
-        <option value="ata-chapters">ATA Chapters</option>
-      </select>
-    </div>
-
-    <section class="card">
-      <h2 class="mb-4 font-semibold text-gray-800">Add</h2>
-      <form id="add-form" class="flex flex-wrap items-end gap-3">
-        <div class="w-40">
-          <label for="new-code" class="label">Code</label>
-          <input id="new-code" class="input" placeholder="e.g. A320" required>
+    <!-- Sidebar (menu links are filled by initPage() in api.js) -->
+    <aside id="app-sidebar" class="sticky top-0 flex h-screen w-64 shrink-0 flex-col justify-between border-r border-outline-variant bg-surface-container-lowest transition-[width] duration-surface-enter ease-surface-enter">
+      <div class="flex flex-col">
+        <div class="flex h-16 items-center justify-between gap-gutter-sm border-b border-outline-variant px-gutter-md">
+          <a href="/" class="sidebar-logo flex min-w-0 flex-col rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <img src="/static/img/logo.png" alt="GMF AeroAsia" class="h-7 w-auto object-contain object-left">
+            <span class="truncate font-label text-label-sm text-on-surface-variant">LMS Question Bank</span>
+          </a>
+          <button id="sidebar-toggle" type="button" aria-expanded="true" aria-label="Toggle sidebar" title="Expand / Collapse sidebar" class="shrink-0 rounded border border-outline-variant p-gutter-xs text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg>
+          </button>
         </div>
-        <div class="w-72">
-          <label for="new-name" class="label">Name</label>
-          <input id="new-name" class="input" placeholder="e.g. Airbus A320" required>
+        <nav id="nav-links" aria-label="Main navigation" class="flex flex-col gap-gutter-xs p-gutter-sm"></nav>
+      </div>
+      <div class="border-t border-outline-variant p-gutter-sm">
+        <div class="flex items-center gap-gutter-sm rounded bg-surface-container-low px-gutter-sm py-gutter-xs">
+          <span class="h-2 w-2 shrink-0 rounded-full bg-success" aria-hidden="true"></span>
+          <span class="sidebar-label whitespace-nowrap font-label text-label-sm text-on-surface-variant">Local LAN Active</span>
         </div>
-        <button type="submit" class="btn-primary">Add</button>
-      </form>
-      <p class="mt-2 text-xs text-gray-500">Code: letters, numbers, _ and - only. It cannot be changed later.</p>
-      <p id="add-message" class="mt-3" hidden></p>
-    </section>
+      </div>
+    </aside>
 
-    <section class="card">
-      <p id="list-message" class="mb-3" hidden></p>
-      <table class="table">
-        <thead>
-          <tr><th>Code</th><th>Name</th><th>Status</th><th class="text-right">Actions</th></tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </section>
-  </main>
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="sticky top-0 z-20 flex h-16 items-center justify-between gap-gutter-md border-b border-outline-variant bg-surface-container-lowest px-page-margin">
+        <span class="whitespace-nowrap font-label text-label-md text-on-surface-variant">GMF AeroAsia Training Center</span>
+        <div class="flex shrink-0 items-center gap-gutter-sm">
+          <span id="user-name" class="whitespace-nowrap font-label text-label-md text-on-surface"></span>
+          <span id="user-id" class="whitespace-nowrap rounded-sm bg-surface-container px-gutter-sm py-gutter-xs font-mono text-mono-md text-primary"></span>
+          <button id="logout-btn" type="button" class="btn-secondary btn-sm">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" x2="9" y1="12" y2="12"></line></svg>
+            Logout
+          </button>
+        </div>
+      </header>
+
+      <main class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-section px-page-margin py-gutter-lg">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+          <div>
+            <h1 class="page-title">Master Data</h1>
+            <p class="page-subtitle">Manage valid Aircraft Types and ATA Chapters used across questions and blueprints.</p>
+          </div>
+          <label class="flex w-56 flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface">Master Data Type</span>
+            <select id="master-type" class="input">
+              <option value="aircraft-types">Aircraft Types</option>
+              <option value="ata-chapters">ATA Chapters</option>
+            </select>
+          </label>
+        </div>
+
+        <section aria-labelledby="add-master-heading" class="card flex flex-col gap-gutter-md">
+          <h2 id="add-master-heading" class="font-headline text-headline-md text-on-surface">Add Aircraft Type</h2>
+          <form id="add-form" class="grid grid-cols-1 items-start gap-gutter-md md:grid-cols-3">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Code</span>
+              <input id="new-code" class="input font-mono text-mono-md" placeholder="e.g. A330" aria-describedby="code-hint" required>
+              <span id="code-hint" class="helper">Letters, numbers, _ and - only. Cannot be changed later.</span>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Name</span>
+              <input id="new-name" class="input" placeholder="e.g. Airbus A330-300" required>
+            </label>
+            <div class="md:pt-6"><button type="submit" class="btn-primary px-gutter-lg">Add</button></div>
+          </form>
+          <p id="add-message" role="alert" hidden></p>
+        </section>
+
+        <section aria-label="Master data items" class="table-wrap">
+          <p id="list-message" class="m-gutter-md" hidden></p>
+          <div class="overflow-x-auto">
+            <table class="table">
+              <thead><tr><th>Code</th><th>Name</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
 
   <script src="/static/js/api.js"></script>
   <script src="/static/js/master-data.js"></script>

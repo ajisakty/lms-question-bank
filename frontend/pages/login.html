@@ -3,28 +3,45 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login — LMS Question Bank</title>
+  <title>Sign in — LMS Question Bank</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body class="flex min-h-screen items-center justify-center bg-gray-100">
-  <div class="card w-full max-w-sm">
-    <h1 class="mb-1 text-xl font-semibold text-gray-900">LMS Question Bank</h1>
-    <p class="mb-6 text-sm text-gray-500">Sign in to continue</p>
+<body class="bg-background font-body text-on-background">
+  <div class="flex min-h-screen flex-col items-center justify-center bg-surface-container-low p-page-margin">
+    <main class="flex w-full max-w-md flex-col gap-gutter-lg">
+      <section aria-labelledby="login-heading" class="flex flex-col gap-gutter-lg rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-xl">
+        <header class="flex flex-col items-center gap-gutter-md text-center">
+          <img src="/static/img/logo.png" alt="GMF AeroAsia" class="h-10 w-auto object-contain">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 id="login-heading" class="font-headline text-headline-lg text-on-surface">LMS Question Bank</h1>
+            <p class="font-body text-body-md text-on-surface-variant">Sign in to continue</p>
+          </div>
+        </header>
 
-    <form id="login-form" class="space-y-4">
-      <div>
-        <label for="id_number" class="label">ID Number</label>
-        <input id="id_number" class="input" autocomplete="username" required autofocus>
-      </div>
-      <div>
-        <label for="password" class="label">Password</label>
-        <input id="password" type="password" class="input" autocomplete="current-password">
-        <p class="mt-1 text-xs text-gray-500">Exam Manager only. Examiners leave this empty.</p>
-      </div>
-      <p id="message" hidden></p>
-      <button type="submit" class="btn-primary w-full">Sign in</button>
-    </form>
+        <p id="message" role="alert" hidden></p>
+
+        <form id="login-form" class="flex flex-col gap-gutter-md">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface">ID Number</span>
+            <input id="id_number" type="text" autocomplete="username" required autofocus placeholder="e.g. MGR-004, EXM-102, or STU-2041" class="input font-mono text-mono-md">
+          </label>
+
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface">Password</span>
+            <input id="password" type="password" autocomplete="current-password" aria-describedby="password-hint" placeholder="Enter password" class="input">
+            <span id="password-hint" class="font-body text-body-md text-on-surface-variant">Exam Manager only. Examiners and students leave this empty.</span>
+          </label>
+
+          <button type="submit" class="btn-primary mt-gutter-xs w-full">Sign in</button>
+        </form>
+
+        <footer class="flex items-center justify-between gap-gutter-sm border-t border-outline-variant pt-gutter-sm">
+          <span class="font-body text-body-md text-on-surface-variant">Airline Maintenance Training Center</span>
+          <span class="font-label text-label-md text-on-surface-variant">Local LAN</span>
+        </footer>
+      </section>
+    </main>
   </div>
 
   <script src="/static/js/api.js"></script>

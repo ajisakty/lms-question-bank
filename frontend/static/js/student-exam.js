@@ -26,7 +26,9 @@ function updateTimer() {
   const seconds = String(left % 60).padStart(2, "0");
   const timer = document.getElementById("timer");
   timer.textContent = `${minutes}:${seconds}`;
-  timer.classList.toggle("text-red-600", left <= 300); // last 5 minutes in red
+  const box = document.getElementById("timer-box");
+  box.classList.toggle("bg-error", left <= 300); // last 5 minutes in red
+  box.classList.toggle("bg-primary-container", left > 300);
   if (left === 0 && !finished) submit(true);
 }
 
@@ -37,18 +39,23 @@ function renderGrid() {
     if (!groups.length || groups[groups.length - 1].ata !== q.ata_chapter) groups.push({ ata: q.ata_chapter, items: [] });
     groups[groups.length - 1].items.push({ q, index });
   });
+  const onQuestion = !document.getElementById("question-view").hidden;
   document.getElementById("number-grid").innerHTML = groups.map((group) => `
-    <div>
-      <p class="mb-1 text-xs text-gray-500">ATA ${escapeHtml(group.ata)}</p>
-      <div class="grid grid-cols-5 gap-1">
+    <div class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-md text-on-surface-variant">ATA ${escapeHtml(group.ata)}</span>
+      <div class="grid grid-cols-5 gap-gutter-xs">
         ${group.items.map(({ q, index }) => {
-          const style = index === current && !document.getElementById("question-view").hidden
-            ? "ring-2 ring-blue-900" : "";
-          const color = q.selected_answer ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-800";
-          return `<button class="rounded py-1 text-sm ${color} ${style}" data-index="${index}">${q.display_number}</button>`;
+          const isCurrent = index === current && onQuestion;
+          const color = q.selected_answer
+            ? "bg-primary text-on-primary"
+            : "border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low";
+          const ring = isCurrent ? "ring-2 ring-primary ring-offset-2" : "";
+          return `<button type="button" class="h-9 rounded font-mono text-mono-md tabular-nums ${color} ${ring}" data-index="${index}"${isCurrent ? ' aria-current="step"' : ""}>${q.display_number}</button>`;
         }).join("")}
       </div>
     </div>`).join("");
+  const answered = questions.filter((q) => q.selected_answer).length;
+  document.getElementById("answered-count").textContent = `${answered} / ${questions.length} answered`;
 }
 
 // ---------- One question ----------
@@ -60,34 +67,44 @@ function showQuestion(index) {
   document.getElementById("q-number").textContent = `Question ${q.display_number} of ${questions.length}`;
   document.getElementById("q-ata").textContent = q.ata_chapter;
   document.getElementById("q-text").textContent = q.question_text;
-  const image = document.getElementById("q-image");
-  image.hidden = !q.image_url;
-  if (q.image_url) image.src = q.image_url;
+  document.getElementById("q-image-box").hidden = !q.image_url;
+  if (q.image_url) document.getElementById("q-image").src = q.image_url;
 
-  document.getElementById("q-options").innerHTML = Object.entries(q.options).map(([key, text]) => `
-    <label class="flex cursor-pointer items-start gap-3 rounded border px-3 py-2 hover:bg-blue-50
-                  ${q.selected_answer === key ? "border-blue-600 bg-blue-50" : "border-gray-200"}">
-      <input type="radio" name="option" value="${key}" class="mt-1" ${q.selected_answer === key ? "checked" : ""}>
-      <span><span class="font-semibold">${key}.</span> ${escapeHtml(text)}</span>
-    </label>`).join("");
+  document.getElementById("q-options").innerHTML = Object.entries(q.options).map(([key, text]) => {
+    const chosen = q.selected_answer === key;
+    return `<label class="flex cursor-pointer items-start gap-gutter-md rounded p-gutter-md ${chosen
+      ? "border-2 border-primary bg-secondary-container"
+      : "border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low"}">
+      <input type="radio" name="option" value="${key}" class="mt-1 border-outline text-primary focus:ring-primary" ${chosen ? "checked" : ""}>
+      <span class="shrink-0 font-mono text-mono-md ${chosen ? "text-primary" : "text-on-surface-variant"}">${key}.</span>
+      <span class="${chosen ? "font-label text-label-lg text-on-secondary-container" : "font-body text-body-lg text-on-surface"}">${escapeHtml(text)}</span>
+    </label>`;
+  }).join("");
 
-  document.getElementById("save-status").textContent = "";
+  setSaveStatus("");
   document.getElementById("prev-btn").disabled = index === 0;
   document.getElementById("next-btn").textContent = index === questions.length - 1 ? "Finish" : "Next";
   renderGrid();
 }
 
+/** Small status badge next to the question number: "", "saving" or "saved". */
+function setSaveStatus(state) {
+  const status = document.getElementById("save-status");
+  status.hidden = !state;
+  status.textContent = state === "saving" ? "Saving…" : "Saved";
+  status.className = `badge ${state === "saving" ? "badge-neutral" : "badge-success"}`;
+}
+
 async function saveAnswer(letter) {
   const q = questions[current];
-  const status = document.getElementById("save-status");
-  status.textContent = "Saving…";
+  setSaveStatus("saving");
   try {
     await api("PUT", `/student/exams/${sessionId}/answers/${q.question_id}`, { selected_answer: letter });
     q.selected_answer = letter;
-    showQuestion(current);         // re-draw (highlight + number grid); this clears the status text,
-    status.textContent = "Saved";  // so "Saved" must be set AFTER it
+    showQuestion(current);   // re-draw (highlight + number grid); this clears the status,
+    setSaveStatus("saved");  // so "Saved" must be set AFTER it
   } catch (error) {
-    status.textContent = "";
+    setSaveStatus("");
     handleError(error);
   }
 }
@@ -97,16 +114,28 @@ function showReview() {
   document.getElementById("question-view").hidden = true;
   document.getElementById("review-view").hidden = false;
   const unanswered = questions.map((q, index) => ({ q, index })).filter(({ q }) => !q.selected_answer);
-  document.getElementById("review-summary").textContent = unanswered.length
+  const summary = document.getElementById("review-summary");
+  summary.textContent = unanswered.length
     ? `${unanswered.length} of ${questions.length} questions are not answered yet:`
     : `All ${questions.length} questions are answered.`;
+  summary.className = `font-body text-body-md ${unanswered.length ? "text-on-warning-container" : "text-on-success-container"}`;
   document.getElementById("unanswered-list").innerHTML = unanswered.map(({ q, index }) =>
-    `<button class="btn-secondary btn-sm" data-index="${index}">${q.display_number}</button>`).join("");
+    `<button type="button" class="rounded border border-warning bg-warning-container px-gutter-md py-gutter-xs font-mono text-mono-md tabular-nums text-on-warning-container hover:bg-warning hover:text-on-warning" data-index="${index}">Question ${q.display_number}</button>`).join("");
   renderGrid();
 }
 
 async function submit(timeIsUp = false) {
-  if (!timeIsUp && !confirm("Submit your answers now? You cannot change them afterwards.")) return;
+  if (!timeIsUp) {
+    const unanswered = questions.filter((q) => !q.selected_answer).length;
+    const ok = await confirmDialog({
+      title: "Submit Examination?",
+      message: (unanswered ? `You still have ${unanswered} unanswered question${unanswered === 1 ? "" : "s"}. ` : "") +
+        "Once submitted, your answers cannot be changed.",
+      confirmLabel: "Submit Exam",
+      danger: true,
+    });
+    if (!ok || finished) return;
+  }
   finished = true;
   try {
     await api("POST", `/student/exams/${sessionId}/submit`);
@@ -128,7 +157,8 @@ document.getElementById("back-btn").addEventListener("click", () => showQuestion
 document.getElementById("submit-btn").addEventListener("click", () => submit(false));
 for (const id of ["number-grid", "unanswered-list"]) {
   document.getElementById(id).addEventListener("click", (event) => {
-    const index = event.target.dataset.index;
+    const button = event.target.closest("[data-index]");
+    const index = button && button.dataset.index;
     if (index !== undefined) showQuestion(Number(index));
   });
 }

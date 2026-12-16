@@ -7,57 +7,77 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<!-- /student/exam.html?session=5 . No menu / logout here on purpose. -->
-<body class="min-h-screen bg-gray-100">
-  <header class="sticky top-0 z-10 bg-blue-900 text-white">
-    <div class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
-      <span id="exam-title" class="font-semibold"></span>
-      <span id="user-name" class="text-sm text-blue-100"></span>
-      <span class="ml-auto text-sm text-blue-100">Time left</span>
-      <span id="timer" class="rounded-md bg-white px-3 py-1 font-mono text-lg font-bold text-blue-900">--:--</span>
-    </div>
-  </header>
-
-  <main class="mx-auto flex max-w-6xl gap-6 px-4 py-6">
-    <!-- Question numbers, grouped per ATA -->
-    <aside class="w-56 shrink-0">
-      <div class="card space-y-3 p-4">
-        <p class="text-sm font-semibold text-gray-700">Questions</p>
-        <div id="number-grid" class="space-y-3"></div>
-        <p class="text-xs text-gray-500"><span class="inline-block h-3 w-3 rounded bg-blue-600 align-middle"></span> answered</p>
-        <button id="review-btn" class="btn-secondary w-full">Review &amp; Submit</button>
-      </div>
-    </aside>
-
-    <section class="min-w-0 flex-1 space-y-4">
-      <p id="message" hidden></p>
-
-      <!-- One question -->
-      <div id="question-view" class="card space-y-4" hidden>
-        <p class="text-sm text-gray-500"><span id="q-number"></span> · ATA <span id="q-ata"></span></p>
-        <p id="q-text" class="whitespace-pre-wrap text-lg text-gray-900"></p>
-        <img id="q-image" class="h-72 w-full rounded border bg-gray-50 object-contain" alt="Question image" hidden>
-        <div id="q-options" class="space-y-2"></div>
-        <p id="save-status" class="text-xs text-gray-400"></p>
-        <div class="flex gap-2">
-          <button id="prev-btn" class="btn-secondary">Previous</button>
-          <button id="next-btn" class="btn-primary ml-auto">Next</button>
+<body class="bg-background font-body text-on-background">
+  <div class="flex min-h-screen flex-col bg-background">
+    <!-- Sticky exam bar: no menu and no logout during the exam -->
+    <header class="sticky top-0 z-30 border-b border-primary-container bg-primary text-on-primary">
+      <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-gutter-md px-page-margin">
+        <span id="exam-title" class="truncate font-headline text-title-md text-on-primary"></span>
+        <div class="flex shrink-0 items-center gap-gutter-lg">
+          <span class="whitespace-nowrap font-label text-label-md text-on-primary-container"><span id="user-name"></span> (<span id="user-id"></span>)</span>
+          <div id="timer-box" class="inline-flex items-center gap-gutter-xs rounded bg-primary-container px-gutter-md py-gutter-xs font-mono text-headline-md tabular-nums text-on-primary transition-colors duration-state-change">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span>Time left <span id="timer">--:--</span></span>
+          </div>
         </div>
       </div>
+    </header>
 
-      <!-- Review before submit -->
-      <div id="review-view" class="card space-y-4" hidden>
-        <h2 class="text-lg font-semibold text-gray-900">Review your answers</h2>
-        <p id="review-summary" class="text-gray-800"></p>
-        <div id="unanswered-list" class="flex flex-wrap gap-2"></div>
-        <p class="text-sm text-gray-500">You can still go back and change any answer. After Submit, answers cannot be changed.</p>
-        <div class="flex gap-2">
-          <button id="back-btn" class="btn-secondary">Back to questions</button>
-          <button id="submit-btn" class="btn-danger ml-auto">Submit</button>
+    <main class="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-start gap-gutter-lg px-page-margin py-gutter-lg lg:grid-cols-12">
+      <!-- Question numbers, grouped per ATA -->
+      <aside aria-label="Questions navigation" class="flex flex-col gap-gutter-md rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md lg:sticky lg:top-20 lg:col-span-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-on-surface">Questions</h2>
+          <span id="answered-count" class="font-body text-body-md tabular-nums text-on-surface-variant"></span>
         </div>
-      </div>
-    </section>
-  </main>
+        <div id="number-grid" class="flex max-h-[55vh] flex-col gap-gutter-md overflow-y-auto"></div>
+        <div class="flex flex-wrap items-center gap-gutter-md border-t border-outline-variant pt-gutter-sm font-body text-body-md text-on-surface-variant">
+          <span class="inline-flex items-center gap-gutter-xs"><span class="h-3 w-3 rounded-sm bg-primary" aria-hidden="true"></span> Answered</span>
+          <span class="inline-flex items-center gap-gutter-xs"><span class="h-3 w-3 rounded-sm border border-outline-variant bg-surface-container-lowest" aria-hidden="true"></span> Unanswered</span>
+        </div>
+        <button id="review-btn" type="button" class="btn-primary w-full">Review &amp; Submit</button>
+      </aside>
+
+      <section class="flex flex-col gap-gutter-md lg:col-span-8">
+        <p id="message" role="alert" hidden></p>
+
+        <!-- One question -->
+        <div id="question-view" class="flex flex-col gap-gutter-lg rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-xl" hidden>
+          <header class="flex items-center justify-between gap-gutter-md border-b border-outline-variant pb-gutter-sm">
+            <h1 class="font-headline text-headline-md tabular-nums text-on-surface"><span id="q-number"></span> · ATA <span id="q-ata"></span></h1>
+            <span id="save-status" class="badge" hidden></span>
+          </header>
+          <p id="q-text" class="max-w-prose whitespace-pre-wrap text-pretty font-body text-body-lg text-on-surface"></p>
+          <!-- object-contain: the image fits the box without being stretched -->
+          <div id="q-image-box" class="flex h-72 w-full items-center justify-center rounded border border-outline-variant bg-surface-container-low p-gutter-sm" hidden>
+            <img id="q-image" class="h-full w-full object-contain" alt="Question image">
+          </div>
+          <fieldset class="flex flex-col gap-gutter-sm">
+            <legend class="sr-only">Select one answer</legend>
+            <div id="q-options" class="flex flex-col gap-gutter-sm"></div>
+          </fieldset>
+          <footer class="flex items-center justify-between gap-gutter-md border-t border-outline-variant pt-gutter-md">
+            <button id="prev-btn" type="button" class="btn-secondary px-gutter-lg">Previous</button>
+            <button id="next-btn" type="button" class="btn-primary px-gutter-lg">Next</button>
+          </footer>
+        </div>
+
+        <!-- Review before submit -->
+        <div id="review-view" class="flex flex-col gap-gutter-lg rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-xl" hidden>
+          <header class="flex flex-col gap-gutter-xs border-b border-outline-variant pb-gutter-sm">
+            <h2 class="font-headline text-headline-lg text-on-surface">Review your answers</h2>
+            <p id="review-summary" class="font-body text-body-md"></p>
+          </header>
+          <div id="unanswered-list" class="flex flex-wrap items-center gap-gutter-sm"></div>
+          <p class="font-body text-body-md text-on-surface-variant">You can still go back and change any answer. After Submit, answers cannot be changed.</p>
+          <footer class="flex flex-wrap items-center justify-between gap-gutter-md border-t border-outline-variant pt-gutter-md">
+            <button id="back-btn" type="button" class="btn-secondary px-gutter-lg">Back to questions</button>
+            <button id="submit-btn" type="button" class="btn-danger px-gutter-xl">Submit</button>
+          </footer>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script src="/static/js/api.js"></script>
   <script src="/static/js/student-exam.js"></script>

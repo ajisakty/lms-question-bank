@@ -7,52 +7,114 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body class="min-h-screen bg-gray-100">
-  <header class="bg-blue-900 text-white">
-    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
-      <span class="mr-4 font-semibold">LMS Question Bank</span>
-      <nav id="nav-links" class="flex gap-1"></nav>
-      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
-      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+<body class="bg-background font-body text-on-background">
+  <div class="flex min-h-screen bg-background">
+
+    <!-- Sidebar (menu links are filled by initPage() in api.js) -->
+    <aside id="app-sidebar" class="sticky top-0 flex h-screen w-64 shrink-0 flex-col justify-between border-r border-outline-variant bg-surface-container-lowest transition-[width] duration-surface-enter ease-surface-enter">
+      <div class="flex flex-col">
+        <div class="flex h-16 items-center justify-between gap-gutter-sm border-b border-outline-variant px-gutter-md">
+          <a href="/" class="sidebar-logo flex min-w-0 flex-col rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <img src="/static/img/logo.png" alt="GMF AeroAsia" class="h-7 w-auto object-contain object-left">
+            <span class="truncate font-label text-label-sm text-on-surface-variant">LMS Question Bank</span>
+          </a>
+          <button id="sidebar-toggle" type="button" aria-expanded="true" aria-label="Toggle sidebar" title="Expand / Collapse sidebar" class="shrink-0 rounded border border-outline-variant p-gutter-xs text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg>
+          </button>
+        </div>
+        <nav id="nav-links" aria-label="Main navigation" class="flex flex-col gap-gutter-xs p-gutter-sm"></nav>
+      </div>
+      <div class="border-t border-outline-variant p-gutter-sm">
+        <div class="flex items-center gap-gutter-sm rounded bg-surface-container-low px-gutter-sm py-gutter-xs">
+          <span class="h-2 w-2 shrink-0 rounded-full bg-success" aria-hidden="true"></span>
+          <span class="sidebar-label whitespace-nowrap font-label text-label-sm text-on-surface-variant">Local LAN Active</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="sticky top-0 z-20 flex h-16 items-center justify-between gap-gutter-md border-b border-outline-variant bg-surface-container-lowest px-page-margin">
+        <span class="whitespace-nowrap font-label text-label-md text-on-surface-variant">GMF AeroAsia Training Center</span>
+        <div class="flex shrink-0 items-center gap-gutter-sm">
+          <span id="user-name" class="whitespace-nowrap font-label text-label-md text-on-surface"></span>
+          <span id="user-id" class="whitespace-nowrap rounded-sm bg-surface-container px-gutter-sm py-gutter-xs font-mono text-mono-md text-primary"></span>
+          <button id="logout-btn" type="button" class="btn-secondary btn-sm">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" x2="9" y1="12" y2="12"></line></svg>
+            Logout
+          </button>
+        </div>
+      </header>
+
+      <main class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-section px-page-margin py-gutter-lg">
+        <header class="flex flex-col gap-gutter-xs">
+          <h1 class="page-title">Excel Import / Export</h1>
+          <p class="page-subtitle">Batch import new questions from the standard workbook or export filtered questions for offline review.</p>
+        </header>
+
+        <section aria-labelledby="template-heading" class="card flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 id="template-heading" class="font-headline text-headline-md text-on-surface">1. Download the template</h2>
+            <p class="max-w-prose font-body text-body-md text-on-surface-variant">
+              The workbook has 3 sheets: <strong class="font-semibold text-on-surface">Questions</strong> (fill this), <strong class="font-semibold text-on-surface">Instructions</strong> (column rules) and <strong class="font-semibold text-on-surface">Master Data</strong> (valid Aircraft Types and ATA Chapters).
+            </p>
+          </div>
+          <div><a href="/api/questions/import-template" class="btn-secondary text-primary"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line></svg> Download Import Template</a></div>
+        </section>
+
+        <section aria-labelledby="import-heading" class="card flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 id="import-heading" class="font-headline text-headline-md text-on-surface">2. Import questions</h2>
+            <p id="import-note" class="font-body text-body-md text-on-surface-variant"></p>
+          </div>
+          <div class="flex flex-wrap items-end gap-gutter-md">
+            <label class="flex min-w-0 flex-1 flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Excel file (.xlsx)</span>
+              <input id="import-file" type="file" accept=".xlsx" class="input-file">
+            </label>
+            <button id="import-btn" type="button" class="btn-primary"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg> Import Excel</button>
+          </div>
+          <div id="import-message" role="status" hidden></div>
+        </section>
+
+        <section aria-labelledby="export-heading" class="card flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 id="export-heading" class="font-headline text-headline-md text-on-surface">3. Export questions</h2>
+            <p class="page-subtitle">Filter the question bank before downloading an Excel workbook.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2 lg:grid-cols-4">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Status</span>
+              <select id="export-status" class="input">
+                <option value="">All statuses</option>
+                <option value="draft">Draft</option>
+                <option value="needs_revision">Needs revision</option>
+                <option value="approved">Approved</option>
+                <option value="retired">Retired</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Aircraft</span>
+              <select id="export-aircraft" class="input"></select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">ATA Chapter</span>
+              <select id="export-ata" class="input"></select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Level</span>
+              <select id="export-level" class="input"></select>
+            </label>
+          </div>
+          <div>
+            <button id="export-btn" type="button" class="btn-primary">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+              Export to Excel
+            </button>
+          </div>
+        </section>
+      </main>
     </div>
-  </header>
-
-  <main class="mx-auto max-w-4xl space-y-6 px-4 py-6">
-    <h1 class="text-2xl font-semibold text-gray-900">Excel Import / Export</h1>
-
-    <section class="card space-y-3">
-      <h2 class="font-semibold text-gray-800">1. Download the template</h2>
-      <p class="text-sm text-gray-600">The template has 3 sheets: <b>Questions</b> (fill this), <b>Instructions</b> and <b>Master Data</b> (valid aircraft, ATA and level codes).</p>
-      <a href="/api/questions/import-template" class="btn-secondary">Download Import Template</a>
-    </section>
-
-    <section class="card space-y-3">
-      <h2 class="font-semibold text-gray-800">2. Import questions</h2>
-      <p id="import-note" class="text-sm text-gray-600"></p>
-      <div class="flex flex-wrap items-center gap-3">
-        <input id="import-file" type="file" accept=".xlsx" class="text-sm">
-        <button id="import-btn" class="btn-primary">Import Excel</button>
-      </div>
-      <div id="import-message" hidden></div>
-    </section>
-
-    <section class="card space-y-3">
-      <h2 class="font-semibold text-gray-800">3. Export questions</h2>
-      <div class="flex flex-wrap gap-3">
-        <select id="export-status" class="input w-44">
-          <option value="">All statuses</option>
-          <option value="draft">Draft</option>
-          <option value="needs_revision">Needs revision</option>
-          <option value="approved">Approved</option>
-          <option value="retired">Retired</option>
-        </select>
-        <select id="export-aircraft" class="input w-44"></select>
-        <select id="export-ata" class="input w-44"></select>
-        <select id="export-level" class="input w-44"></select>
-      </div>
-      <button id="export-btn" class="btn-secondary">Export to Excel</button>
-    </section>
-  </main>
+  </div>
 
   <script src="/static/js/api.js"></script>
   <script src="/static/js/excel.js"></script>

@@ -7,70 +7,113 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body class="min-h-screen bg-gray-100">
-  <header class="bg-blue-900 text-white">
-    <div class="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
-      <span class="mr-4 font-semibold">LMS Question Bank</span>
-      <nav id="nav-links" class="flex gap-1"></nav>
-      <span id="user-name" class="ml-auto text-sm text-blue-100"></span>
-      <button id="logout-btn" class="btn-sm rounded-md border border-blue-300 text-blue-100 hover:bg-blue-800">Logout</button>
+<body class="bg-background font-body text-on-background">
+  <div class="flex min-h-screen bg-background">
+
+    <!-- Sidebar (menu links are filled by initPage() in api.js) -->
+    <aside id="app-sidebar" class="sticky top-0 flex h-screen w-64 shrink-0 flex-col justify-between border-r border-outline-variant bg-surface-container-lowest transition-[width] duration-surface-enter ease-surface-enter">
+      <div class="flex flex-col">
+        <div class="flex h-16 items-center justify-between gap-gutter-sm border-b border-outline-variant px-gutter-md">
+          <a href="/" class="sidebar-logo flex min-w-0 flex-col rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <img src="/static/img/logo.png" alt="GMF AeroAsia" class="h-7 w-auto object-contain object-left">
+            <span class="truncate font-label text-label-sm text-on-surface-variant">LMS Question Bank</span>
+          </a>
+          <button id="sidebar-toggle" type="button" aria-expanded="true" aria-label="Toggle sidebar" title="Expand / Collapse sidebar" class="shrink-0 rounded border border-outline-variant p-gutter-xs text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg>
+          </button>
+        </div>
+        <nav id="nav-links" aria-label="Main navigation" class="flex flex-col gap-gutter-xs p-gutter-sm"></nav>
+      </div>
+      <div class="border-t border-outline-variant p-gutter-sm">
+        <div class="flex items-center gap-gutter-sm rounded bg-surface-container-low px-gutter-sm py-gutter-xs">
+          <span class="h-2 w-2 shrink-0 rounded-full bg-success" aria-hidden="true"></span>
+          <span class="sidebar-label whitespace-nowrap font-label text-label-sm text-on-surface-variant">Local LAN Active</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="sticky top-0 z-20 flex h-16 items-center justify-between gap-gutter-md border-b border-outline-variant bg-surface-container-lowest px-page-margin">
+        <span class="whitespace-nowrap font-label text-label-md text-on-surface-variant">GMF AeroAsia Training Center</span>
+        <div class="flex shrink-0 items-center gap-gutter-sm">
+          <span id="user-name" class="whitespace-nowrap font-label text-label-md text-on-surface"></span>
+          <span id="user-id" class="whitespace-nowrap rounded-sm bg-surface-container px-gutter-sm py-gutter-xs font-mono text-mono-md text-primary"></span>
+          <button id="logout-btn" type="button" class="btn-secondary btn-sm">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" x2="9" y1="12" y2="12"></line></svg>
+            Logout
+          </button>
+        </div>
+      </header>
+
+      <main class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-section px-page-margin py-gutter-lg">
+        <header class="flex flex-col gap-gutter-xs">
+          <h1 class="page-title">Blueprints</h1>
+          <p class="page-subtitle">Define reusable ATA chapter and difficulty distribution templates for exam generation.</p>
+        </header>
+
+        <!-- Create / edit form -->
+        <form id="blueprint-form" aria-labelledby="form-title" class="card flex flex-col gap-gutter-md">
+          <h2 id="form-title" class="font-headline text-headline-md text-on-surface">New Blueprint</h2>
+          <div class="grid grid-cols-1 items-end gap-gutter-md md:grid-cols-3">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Blueprint Name</span>
+              <input id="name" class="input" required placeholder="e.g. A330 Cat A+C Standard">
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface">Aircraft Type</span>
+              <select id="aircraft_type" class="input" required></select>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-gutter-sm py-gutter-sm">
+              <input type="checkbox" id="is_active" checked class="rounded-sm border-outline text-primary focus:ring-primary">
+              <span class="font-label text-label-md text-on-surface">Active</span>
+            </label>
+          </div>
+
+          <div class="overflow-x-auto rounded border border-outline-variant">
+            <table class="table">
+              <thead><tr><th>Label <span class="font-normal">(optional)</span></th><th>ATA</th><th>Level</th><th>Number of questions</th><th>Action</th></tr></thead>
+              <tbody id="detail-rows"></tbody>
+            </table>
+          </div>
+
+          <p id="form-message" role="alert" hidden></p>
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <button type="button" id="add-row" class="btn-secondary text-primary">+ Add row</button>
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" id="cancel-edit" class="btn-secondary" hidden>Cancel edit</button>
+              <button type="submit" class="btn-primary">Save</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- List -->
+        <section aria-labelledby="bp-list-heading" class="table-wrap">
+          <div class="border-b border-outline-variant px-gutter-lg py-gutter-md">
+            <h2 id="bp-list-heading" class="font-headline text-headline-md text-on-surface">Saved Blueprints</h2>
+          </div>
+          <p id="list-message" class="m-gutter-md" hidden></p>
+          <div class="overflow-x-auto">
+            <table class="table">
+              <thead><tr><th>Name</th><th>Aircraft</th><th>Rules (needed / available)</th><th>Total</th><th>Status</th><th class="text-right">Action</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
     </div>
-  </header>
+  </div>
 
-  <main class="mx-auto max-w-6xl space-y-6 px-4 py-6">
-    <h1 class="text-2xl font-semibold text-gray-900">Exam Blueprints</h1>
 
-    <!-- Create / edit form -->
-    <form id="blueprint-form" class="card space-y-4">
-      <h2 id="form-title" class="font-semibold text-gray-800">New Blueprint</h2>
-      <div class="flex flex-wrap gap-3">
-        <div class="w-72">
-          <label for="name" class="label">Name</label>
-          <input id="name" class="input" required placeholder="e.g. A330 Category A+C">
-        </div>
-        <div class="w-56">
-          <label for="aircraft_type" class="label">Aircraft Type</label>
-          <select id="aircraft_type" class="input" required></select>
-        </div>
-        <label class="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" id="is_active" checked> Active</label>
-      </div>
-
-      <div>
-        <p class="label">Questions per ATA chapter and level</p>
-        <table class="table">
-          <thead><tr><th>ATA Chapter</th><th>Level</th><th>Number of questions</th><th></th></tr></thead>
-          <tbody id="detail-rows"></tbody>
-        </table>
-        <button type="button" id="add-row" class="btn-secondary btn-sm mt-2">+ Add row</button>
-      </div>
-
-      <p id="form-message" hidden></p>
-      <div class="flex gap-2">
-        <button type="submit" class="btn-primary">Save</button>
-        <button type="button" id="cancel-edit" class="btn-secondary" hidden>Cancel edit</button>
-      </div>
-    </form>
-
-    <!-- List -->
-    <section class="card">
-      <p id="list-message" class="mb-3" hidden></p>
-      <table class="table">
-        <thead><tr><th>Name</th><th>Aircraft</th><th>Rows (needed / available)</th><th>Total</th><th>Status</th><th></th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </section>
-  </main>
-
-  <!-- Template for one ATA/level row, copied by blueprints.js -->
+  <!-- Template for one rule row, copied by blueprints.js -->
   <template id="detail-row-template">
     <tr>
-      <td><select class="input" data-field="ata_chapter" required></select></td>
-      <td><select class="input" data-field="level" required></select></td>
-      <td><input type="number" min="1" value="1" class="input w-32" data-field="question_count" required></td>
-      <td class="text-right"><button type="button" class="btn-danger btn-sm" data-action="remove-row">Remove</button></td>
+      <td><input type="text" class="input py-gutter-xs" data-field="label" maxlength="100" placeholder="ATA 21 · Level 2"></td>
+      <td><select class="input py-gutter-xs" data-field="ata_chapter" required></select></td>
+      <td><select class="input py-gutter-xs" data-field="level" required></select></td>
+      <td><input type="number" min="1" value="1" class="input w-24 py-gutter-xs font-mono text-mono-md tabular-nums" data-field="question_count" required></td>
+      <td><button type="button" class="font-label text-label-md text-error hover:underline" data-action="remove-row">Remove</button></td>
     </tr>
   </template>
-
   <script src="/static/js/api.js"></script>
   <script src="/static/js/blueprints.js"></script>
 </body>

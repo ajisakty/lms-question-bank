@@ -9,23 +9,39 @@ function renderQuestion(q) {
   document.title = `${q.code} — LMS Question Bank`;
   document.getElementById("q-code").textContent = q.code;
   document.getElementById("q-status").innerHTML = statusBadge(q.status);
-  document.getElementById("q-meta").textContent =
-    `${q.aircraft_type} · ATA ${q.ata_chapter} · ${levelLabel(q.level)} · by ${q.created_by_name} · updated ${formatDate(q.updated_at)}` +
-    (q.previous_version_id ? ` · new version of question #${q.previous_version_id}` : "");
+  document.getElementById("q-meta").innerHTML =
+    `${escapeHtml(q.aircraft_type)} · ATA ${escapeHtml(q.ata_chapter)} · ${levelLabel(q.level)} · by ${escapeHtml(q.created_by_name)} · updated ${formatDate(q.updated_at)}` +
+    (q.previous_version_id
+      ? ` · <a class="link" href="/question-detail.html?id=${q.previous_version_id}">new version of question #${q.previous_version_id}</a>` : "");
   document.getElementById("q-text").textContent = q.question_text;
-  document.getElementById("q-reference").textContent = q.reference ? `Reference: ${q.reference}` : "";
+  const reference = document.getElementById("q-reference");
+  reference.hidden = !q.reference;
+  reference.textContent = q.reference ? `Reference: ${q.reference}` : "";
 
-  const note = document.getElementById("q-revision-note");
-  showMessage(note, q.status === "needs_revision" ? `Revision note: ${q.revision_note}` : "");
+  document.getElementById("q-revision-note").hidden = q.status !== "needs_revision";
+  document.getElementById("q-revision-text").textContent = q.revision_note || "";
 
-  const image = document.getElementById("q-image");
-  image.hidden = !q.image_url;
-  if (q.image_url) image.src = q.image_url;
+  const imageLink = document.getElementById("q-image-link");
+  imageLink.hidden = !q.image_url;
+  if (q.image_url) {
+    imageLink.href = q.image_url;
+    document.getElementById("q-image").src = q.image_url;
+  }
 
   document.getElementById("q-options").innerHTML = Object.entries(q.options).map(([key, text]) => {
-    const correct = key === q.correct_answer;
-    return `<li class="rounded border px-3 py-2 ${correct ? "border-green-500 bg-green-50" : "border-gray-200"}">
-      <span class="font-semibold">${key}.</span> ${escapeHtml(text)} ${correct ? "✔" : ""}</li>`;
+    if (key === q.correct_answer) {
+      return `<li class="flex items-start justify-between gap-gutter-sm rounded border border-success bg-success-container px-gutter-md py-gutter-sm">
+        <div class="flex items-start gap-gutter-sm">
+          <span class="shrink-0 font-mono text-mono-md text-on-success-container">${key}.</span>
+          <span class="font-label text-label-lg text-on-success-container">${escapeHtml(text)}</span>
+        </div>
+        <span class="shrink-0 font-label text-label-md text-on-success-container">(Key)</span>
+      </li>`;
+    }
+    return `<li class="flex items-start gap-gutter-sm rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-sm">
+      <span class="shrink-0 font-mono text-mono-md text-on-surface-variant">${key}.</span>
+      <span class="font-body text-body-md text-on-surface">${escapeHtml(text)}</span>
+    </li>`;
   }).join("");
 
   renderActions(q);
@@ -36,28 +52,40 @@ function renderActions(q) {
   const buttons = [];
   if (user.role === "examiner") {
     if (["draft", "needs_revision"].includes(q.status)) {
-      buttons.push(`<a class="btn-primary btn-sm" href="/question-bank.html?edit=${q.id}">Edit</a>`);
+      buttons.push(`<a class="btn-primary" href="/question-bank.html?edit=${q.id}">Edit</a>`);
     }
-    if (q.status === "draft") buttons.push(`<button class="btn-danger btn-sm" data-action="delete">Delete</button>`);
+    if (q.status === "draft") buttons.push('<button class="btn-secondary border-error text-error hover:bg-error-container" data-action="delete">Delete</button>');
     if (q.status === "approved") {
-      buttons.push(`<a class="btn-secondary btn-sm" href="/question-bank.html?version=${q.id}">Create New Version</a>`);
+      buttons.push(`<a class="btn-secondary text-primary" href="/question-bank.html?version=${q.id}">Create New Version</a>`);
     }
   } else if (user.role === "exam_manager") {
     if (q.status === "draft") {
-      buttons.push(`<button class="btn-primary btn-sm" data-action="approve">Approve</button>`);
-      buttons.push(`<button class="btn-secondary btn-sm" data-action="request-revision">Request Revision</button>`);
+      buttons.push('<button class="btn-success" data-action="approve">Approve</button>');
+      buttons.push('<button class="btn-secondary border-revision text-revision hover:bg-revision-container" data-action="request-revision">Request Revision</button>');
     }
-    if (q.status === "approved") buttons.push(`<button class="btn-danger btn-sm" data-action="retire">Retire</button>`);
+    if (q.status === "approved") buttons.push('<button class="btn-secondary text-retired hover:bg-retired-container" data-action="retire">Retire</button>');
   }
   document.getElementById("actions").innerHTML = buttons.join("");
 }
 
 function formatValue(field, value) {
-  if (value === null || value === undefined) return "<em>empty</em>";
-  if (field === "image") return `<a class="text-blue-700 underline" href="/media/${escapeHtml(value)}" target="_blank">view image</a>`;
+  if (value === null || value === undefined || value === "") return "<em>(none)</em>";
+  if (field === "image") return `<a class="link font-label text-label-md" href="/media/${escapeHtml(value)}" target="_blank">view image</a>`;
   if (typeof value === "object") return escapeHtml(JSON.stringify(value));
+  if (typeof value === "string") return `&quot;${escapeHtml(value)}&quot;`;
   return escapeHtml(value);
 }
+
+const LOG_ACTION_STYLES = {
+  create: "badge-success",
+  import: "badge-success",
+  update: "badge-draft",
+  image_upload: "badge-info",
+  image_remove: "badge-info",
+  approve: "badge-success",
+  request_revision: "badge-revision",
+  retire: "badge-neutral",
+};
 
 function renderLog(entries) {
   document.getElementById("log").innerHTML = entries.map((entry) => {
@@ -66,12 +94,15 @@ function renderLog(entries) {
       .filter((field) => !HIDDEN_LOG_FIELDS.includes(field))
       .filter((field) => JSON.stringify(before[field]) !== JSON.stringify(entry.data_after[field]))
       .filter(() => entry.data_before !== null) // "create" has no before
-      .map((field) => `<li><span class="font-mono">${field}</span>: ${formatValue(field, before[field])} → ${formatValue(field, entry.data_after[field])}</li>`)
+      .map((field) => `<li><span class="font-mono text-mono-md">${field}</span>: ${formatValue(field, before[field])} → ${formatValue(field, entry.data_after[field])}</li>`)
       .join("");
-    return `<li class="border-l-4 border-blue-200 pl-3">
-      <div><span class="font-semibold">${escapeHtml(entry.action.replace("_", " "))}</span>
-        by ${escapeHtml(entry.performed_by.name)} · ${formatDate(entry.performed_at)}</div>
-      ${changes ? `<ul class="mt-1 list-disc pl-5 text-gray-600">${changes}</ul>` : ""}
+    return `<li class="flex flex-col gap-gutter-xs">
+      <div class="flex flex-wrap items-center gap-gutter-sm">
+        <span class="badge ${LOG_ACTION_STYLES[entry.action] || "badge-neutral"}">${escapeHtml(entry.action.replace("_", " "))}</span>
+        <span class="font-label text-label-md text-on-surface">${escapeHtml(entry.performed_by.name)}</span>
+        <span class="font-body text-body-md tabular-nums text-on-surface-variant">${formatDate(entry.performed_at)}</span>
+      </div>
+      ${changes ? `<ul class="flex flex-col gap-gutter-xs break-words font-body text-body-md text-on-surface-variant">${changes}</ul>` : ""}
     </li>`;
   }).join("");
 }
@@ -97,7 +128,7 @@ document.getElementById("actions").addEventListener("click", async (event) => {
 
   try {
     if (action === "delete") {
-      if (!confirm("Delete this question permanently?")) return;
+      if (!(await confirmDialog({ title: "Delete question?", message: "This question will be deleted permanently.", confirmLabel: "Delete", danger: true }))) return;
       await api("DELETE", `/questions/${questionId}`);
       location.href = homePageFor(user.role);
       return;
@@ -105,11 +136,11 @@ document.getElementById("actions").addEventListener("click", async (event) => {
     if (action === "approve") {
       await api("PUT", `/questions/${questionId}/approve`);
     } else if (action === "request-revision") {
-      const note = prompt("Revision note for the examiner:");
+      const note = await confirmDialog({ title: "Request revision", message: "Tell the examiner what to change.", input: "textarea", inputLabel: "Revision note", confirmLabel: "Request Revision" });
       if (note === null) return;
       await api("PUT", `/questions/${questionId}/request-revision`, { revision_note: note });
     } else if (action === "retire") {
-      if (!confirm("Retire this question? It will no longer be used in exams.")) return;
+      if (!(await confirmDialog({ title: "Retire question?", message: "It will no longer be used in new exams. Its history is kept.", confirmLabel: "Retire Question", danger: true }))) return;
       await api("PUT", `/questions/${questionId}/retire`);
     }
     load();

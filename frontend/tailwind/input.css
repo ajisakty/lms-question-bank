@@ -2,57 +2,154 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Fonts from the Google Stitch design, stored locally (no CDN). Variable fonts: one file covers all weights. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/static/fonts/instrument-sans.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Red Hat Text";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/static/fonts/red-hat-text.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Source Code Pro";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/static/fonts/source-code-pro.woff2") format("woff2");
+}
+
 /* The HTML "hidden" attribute must always win, also over classes like .btn (inline-flex) or flex.
    The JS files show/hide elements with element.hidden = true/false. */
 [hidden] {
   display: none !important;
 }
 
-/* Reusable classes. Use these in HTML instead of repeating long class lists. */
+/* Reusable classes in the Stitch design language. Use these in HTML and JS instead of repeating long class lists. */
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-gutter-sm whitespace-nowrap rounded px-gutter-md py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-blue-700 text-white hover:bg-blue-800;
+    @apply btn bg-primary text-on-primary hover:bg-primary-container;
   }
   .btn-secondary {
-    @apply btn border border-gray-300 bg-white text-gray-700 hover:bg-gray-50;
+    @apply btn border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low;
   }
   .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-700;
+    @apply btn bg-error text-on-error hover:bg-on-error-container;
+  }
+  .btn-success {
+    @apply btn bg-success text-on-success hover:bg-on-success-container;
   }
   .btn-sm {
-    @apply px-2 py-1 text-xs;
+    @apply px-gutter-sm py-gutter-xs text-label-md;
   }
   .input {
-    @apply w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600;
+    @apply w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:bg-surface-container-low disabled:text-on-surface-variant;
+  }
+  .input-file {
+    @apply w-full rounded border border-outline-variant bg-surface-container-low px-gutter-sm py-gutter-xs font-body text-body-md text-on-surface file:mr-gutter-sm file:rounded file:border file:border-solid file:border-outline-variant file:bg-surface-container-lowest file:px-gutter-sm file:py-gutter-xs file:font-label file:text-label-md file:text-on-surface;
+  }
+  .search-box {
+    @apply relative flex items-center;
+  }
+  .search-box > svg {
+    @apply pointer-events-none absolute left-3 h-4 w-4 text-on-surface-variant;
+  }
+  .search-box > input {
+    @apply pl-9;
   }
   .label {
-    @apply mb-1 block text-sm font-medium text-gray-700;
+    @apply mb-gutter-xs block font-label text-label-md text-on-surface;
+  }
+  .helper {
+    @apply mt-gutter-xs font-body text-label-md font-normal text-on-surface-variant;
   }
   .card {
-    @apply rounded-lg border border-gray-200 bg-white p-6 shadow-sm;
+    @apply rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg;
+  }
+  .card-title {
+    @apply font-title text-title-md text-on-surface;
+  }
+  .page-title {
+    @apply font-headline text-headline-lg text-on-surface;
+  }
+  .page-subtitle {
+    @apply font-body text-body-md text-on-surface-variant;
   }
   .alert-error {
-    @apply rounded-md bg-red-50 px-3 py-2 text-sm text-red-700;
+    @apply rounded border border-error bg-error-container px-gutter-md py-gutter-sm font-body text-body-md text-on-error-container;
   }
   .alert-success {
-    @apply rounded-md bg-green-50 px-3 py-2 text-sm text-green-700;
+    @apply rounded border border-success bg-success-container px-gutter-md py-gutter-sm font-body text-body-md text-on-success-container;
+  }
+  .alert-warning {
+    @apply rounded border border-warning bg-warning-container px-gutter-md py-gutter-sm font-body text-body-md text-on-warning-container;
   }
   .badge {
-    @apply inline-block rounded-full px-2 py-0.5 text-xs font-medium;
+    @apply inline-flex items-center whitespace-nowrap rounded-full px-gutter-sm py-0.5 font-label text-label-md;
+  }
+  .badge-draft { @apply bg-warning-container text-on-warning-container; }
+  .badge-revision { @apply bg-revision-container text-on-revision-container; }
+  .badge-success { @apply bg-success-container text-on-success-container; }
+  .badge-error { @apply bg-error-container text-on-error-container; }
+  .badge-neutral { @apply bg-retired-container text-on-retired-container; }
+  .badge-info { @apply bg-secondary-container text-on-secondary-container; }
+  .table-wrap {
+    @apply overflow-hidden rounded-md border border-outline-variant bg-surface-container-lowest;
   }
   .table {
-    @apply w-full text-left text-sm;
+    @apply w-full border-collapse text-left font-body text-body-md text-on-surface;
   }
   .table th {
-    @apply border-b border-gray-200 bg-gray-50 px-3 py-2 font-medium text-gray-600;
+    @apply border-b border-outline-variant bg-surface-container-low px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant;
   }
   .table td {
-    @apply border-b border-gray-100 px-3 py-2;
+    @apply border-b border-outline-variant px-gutter-md py-gutter-sm align-top;
+  }
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .table tbody tr:hover {
+    @apply bg-surface-container-low;
+  }
+  .code {
+    @apply font-mono text-mono-md text-primary;
+  }
+  .muted {
+    @apply text-on-surface-variant;
+  }
+  .link {
+    @apply text-primary underline-offset-2 hover:underline;
   }
   .nav-link {
-    @apply rounded-md px-3 py-2 text-sm text-blue-100 hover:bg-blue-800 hover:text-white;
+    @apply flex items-center gap-gutter-sm rounded px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-surface-container-low hover:text-on-surface;
+  }
+  .nav-link-active {
+    @apply bg-primary text-on-primary hover:bg-primary hover:text-on-primary;
+  }
+  /* Segmented filter (All / Draft / Open / Closed) */
+  .segmented {
+    @apply inline-flex flex-wrap gap-gutter-xs rounded border border-outline-variant bg-surface-container-low p-gutter-xs;
+  }
+  .segmented button {
+    @apply rounded-sm px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant hover:text-on-surface;
+  }
+  .segmented button[aria-pressed="true"] {
+    @apply bg-primary text-on-primary hover:text-on-primary;
+  }
+  /* Modal */
+  .modal-backdrop {
+    @apply fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-inverse-surface/50 p-gutter-lg;
+  }
+  .modal {
+    @apply my-gutter-xl w-full rounded-lg border border-outline-variant bg-surface-container-lowest shadow-xl;
   }
 }

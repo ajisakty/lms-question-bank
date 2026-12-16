@@ -9,18 +9,20 @@ async function loadItems() {
     const items = await api("GET", `/master/${typeSelect.value}?active_only=false`);
     rows.innerHTML = items.map((item) => `
       <tr>
-        <td class="font-mono">${escapeHtml(item.code)}</td>
+        <td class="code">${escapeHtml(item.code)}</td>
         <td>${escapeHtml(item.name)}</td>
         <td>${item.is_active
-          ? `<span class="badge bg-green-100 text-green-800">Active</span>`
-          : `<span class="badge bg-gray-200 text-gray-700">Inactive</span>`}</td>
-        <td class="space-x-1 text-right">
-          <button class="btn-secondary btn-sm" data-action="rename" data-id="${item.id}" data-name="${escapeHtml(item.name)}">Edit name</button>
-          <button class="${item.is_active ? "btn-danger" : "btn-primary"} btn-sm" data-action="toggle" data-id="${item.id}" data-active="${item.is_active}">
-            ${item.is_active ? "Deactivate" : "Activate"}
-          </button>
+          ? '<span class="badge badge-success">Active</span>'
+          : '<span class="badge badge-neutral">Inactive</span>'}</td>
+        <td class="text-right">
+          <div class="inline-flex items-center gap-gutter-xs">
+            <button class="btn-secondary btn-sm text-primary" data-action="rename" data-id="${item.id}" data-name="${escapeHtml(item.name)}">Edit name</button>
+            <button class="btn-secondary btn-sm ${item.is_active ? "text-retired hover:bg-retired-container" : "border-success text-success hover:bg-success-container"}" data-action="toggle" data-id="${item.id}" data-active="${item.is_active}">
+              ${item.is_active ? "Deactivate" : "Activate"}
+            </button>
+          </div>
         </td>
-      </tr>`).join("") || `<tr><td colspan="4" class="py-6 text-center text-gray-500">No data yet</td></tr>`;
+      </tr>`).join("") || emptyRow(4, "No data yet");
   } catch (error) {
     showMessage(listMessage, error.message);
   }
@@ -48,7 +50,7 @@ rows.addEventListener("click", async (event) => {
   showMessage(listMessage, "");
   try {
     if (button.dataset.action === "rename") {
-      const name = prompt("New name:", button.dataset.name);
+      const name = await confirmDialog({ title: "Edit name", input: "text", inputLabel: "Name", value: button.dataset.name, confirmLabel: "Save" });
       if (name === null) return;
       await api("PUT", url, { name });
     } else {
@@ -60,8 +62,17 @@ rows.addEventListener("click", async (event) => {
   }
 });
 
+const PLACEHOLDERS = {
+  "aircraft-types": ["Add Aircraft Type", "e.g. A330", "e.g. Airbus A330-300"],
+  "ata-chapters": ["Add ATA Chapter", "e.g. 21", "e.g. Air Conditioning"],
+};
+
 typeSelect.addEventListener("change", () => {
   showMessage(addMessage, "");
+  const [title, codeHint, nameHint] = PLACEHOLDERS[typeSelect.value];
+  document.getElementById("add-master-heading").textContent = title;
+  document.getElementById("new-code").placeholder = codeHint;
+  document.getElementById("new-name").placeholder = nameHint;
   loadItems();
 });
 

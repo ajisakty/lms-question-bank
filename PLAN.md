@@ -10,7 +10,7 @@
 3. Kalau lulus, centang `[x]`. Kalau ada yang tidak jelas, **tanya user**, jangan menebak.
 4. Prinsip: **pilih cara paling sederhana yang berfungsi.** Jangan tambah library, layer, atau fitur yang tidak diminta.
 
-**Fase 1, 2 dan 2.5 selesai.** Berikutnya: uji coba di LAN dan integrasi UI dari Google Stitch.
+**Fase 1, 2, 2.5 dan integrasi UI Google Stitch selesai.** Berikutnya: uji coba di LAN.
 
 ---
 
@@ -271,7 +271,7 @@ Cara: buat class `AppError(code, message, status)`, lalu daftarkan exception han
 - [x] `README.md`: build CSS, build `.exe`, instalasi di PC server, buka port 8000 di Windows Firewall, restore backup
 
 ### Ditunda
-- ⏸ Integrasi UI Google Stitch — user yang membuat desainnya; ikuti "Langkah integrasi HTML dari Google Stitch" saat file-nya sudah ada
+- [x] Integrasi UI Google Stitch (Des 2026) — mockup di `stitch_issue_based_ui_design/` (16 layar). Tema → `tailwind.config.js`, font lokal di `static/fonts/`, logo di `static/img/logo.png`, komponen bersama (`.btn-*`, `.badge-*`, `.table`, `.segmented`, modal) di `input.css`, sidebar + `confirmDialog()` di `api.js` (tidak ada lagi `confirm()`/`prompt()` bawaan browser). Simulasi browser lulus, 0 request ke domain luar.
 
 ---
 

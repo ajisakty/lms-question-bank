@@ -1,33 +1,32 @@
-const filterStatus = document.getElementById("filter-status");
 const rows = document.getElementById("rows");
-
-const SESSION_STATUS_STYLES = {
-  draft: "bg-yellow-100 text-yellow-800",
-  open: "bg-green-100 text-green-800",
-  closed: "bg-gray-200 text-gray-700",
-};
+const rowCount = document.getElementById("row-count");
+let statusFilter = "";
 
 async function loadSessions() {
   try {
-    const params = filterStatus.value ? `?status=${filterStatus.value}` : "";
+    const params = statusFilter ? `?status=${statusFilter}` : "";
     const sessions = await api("GET", "/exam-sessions" + params);
+    rowCount.textContent = `Showing ${sessions.length} exam session${sessions.length === 1 ? "" : "s"}`;
     rows.innerHTML = sessions.map((s) => `
       <tr>
-        <td>${escapeHtml(s.title)}</td>
-        <td>${escapeHtml(s.exam_number)}</td>
-        <td class="font-mono">${escapeHtml(s.course_code)}</td>
-        <td>${escapeHtml(s.blueprint_name || "manual pick")} (${escapeHtml(s.aircraft_type)})</td>
-        <td>${s.question_count || "<em>not generated</em>"}</td>
-        <td>${s.participant_count}</td>
-        <td><span class="badge ${SESSION_STATUS_STYLES[s.status]}">${s.status}</span></td>
-        <td class="text-right"><a class="btn-secondary btn-sm" href="/manager/exam-session.html?id=${s.id}">Open</a></td>
-      </tr>`).join("") || `<tr><td colspan="8" class="py-6 text-center text-gray-500">No exam sessions yet</td></tr>`;
+        <td class="font-label text-label-lg">${escapeHtml(s.title)}</td>
+        <td class="font-mono text-mono-md tabular-nums">${escapeHtml(s.exam_number)}</td>
+        <td class="code">${escapeHtml(s.course_code)}</td>
+        <td>${escapeHtml(s.blueprint_name || "manual pick")} · <span class="muted">${escapeHtml(s.aircraft_type)}</span></td>
+        <td class="tabular-nums">${s.question_count || '<em class="muted">not generated</em>'}</td>
+        <td class="tabular-nums">${s.participant_count}</td>
+        <td>${sessionBadge(s.status)}</td>
+        <td class="text-right"><a class="btn-secondary btn-sm text-primary" href="/manager/exam-session.html?id=${s.id}">Open</a></td>
+      </tr>`).join("") || emptyRow(8, "No exam sessions yet");
   } catch (error) {
     showMessage(document.getElementById("list-message"), error.message);
   }
 }
 
-filterStatus.addEventListener("change", loadSessions);
+setupSegmented(document.getElementById("filter-status"), (value) => {
+  statusFilter = value;
+  loadSessions();
+});
 
 async function setup() {
   if (!(await initPage("exam_manager"))) return;

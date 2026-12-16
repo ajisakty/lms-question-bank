@@ -15,6 +15,10 @@ function addDetailRow(values = {}) {
   row.querySelector('[data-field="level"]').innerHTML = levelOptions;
   if (values.ata_chapter) row.querySelector('[data-field="ata_chapter"]').value = values.ata_chapter;
   if (values.level) row.querySelector('[data-field="level"]').value = values.level;
+  // A label equal to the default ("ATA 21 · Level 2") stays empty, so it follows ATA/level changes.
+  if (values.label && values.label !== `ATA ${values.ata_chapter} · Level ${values.level}`) {
+    row.querySelector('[data-field="label"]').value = values.label;
+  }
   if (values.question_count) row.querySelector('[data-field="question_count"]').value = values.question_count;
   detailRows.appendChild(row);
 }
@@ -25,6 +29,7 @@ function readForm() {
     aircraft_type: form.elements.aircraft_type.value,
     is_active: form.elements.is_active.checked,
     details: [...detailRows.querySelectorAll("tr")].map((row) => ({
+      label: row.querySelector('[data-field="label"]').value.trim() || null,
       ata_chapter: row.querySelector('[data-field="ata_chapter"]').value,
       level: Number(row.querySelector('[data-field="level"]').value),
       question_count: Number(row.querySelector('[data-field="question_count"]').value),
@@ -59,18 +64,19 @@ async function loadBlueprints() {
     blueprints = await api("GET", "/blueprints");
     rows.innerHTML = blueprints.map((b) => {
       const details = b.details.map((d) => {
-        const short = d.available < d.question_count ? "text-red-700 font-semibold" : "";
-        return `<div class="${short}">ATA ${escapeHtml(d.ata_chapter)} / ${levelLabel(d.level)}: ${d.question_count} / ${d.available}</div>`;
+        const short = d.available < d.question_count ? "font-semibold text-error" : "";
+        return `<div class="${short}">${escapeHtml(d.label)} <span class="muted">(ATA ${escapeHtml(d.ata_chapter)} / ${levelLabel(d.level)})</span>: ${d.question_count} / ${d.available}</div>`;
       }).join("");
       const status = b.is_active
-        ? `<span class="badge bg-green-100 text-green-800">Active</span>`
-        : `<span class="badge bg-gray-200 text-gray-700">Inactive</span>`;
+        ? '<span class="badge badge-success">Active</span>'
+        : '<span class="badge badge-neutral">Inactive</span>';
       return `<tr>
-        <td>${escapeHtml(b.name)}</td><td>${escapeHtml(b.aircraft_type)}</td><td>${details}</td>
-        <td>${b.total_questions}</td><td>${status}</td>
-        <td class="text-right"><button class="btn-secondary btn-sm" data-edit="${b.id}">Edit</button></td>
+        <td class="font-label text-label-lg">${escapeHtml(b.name)}</td><td>${escapeHtml(b.aircraft_type)}</td>
+        <td class="tabular-nums">${details}</td>
+        <td class="font-mono text-mono-md tabular-nums">${b.total_questions}</td><td>${status}</td>
+        <td class="text-right"><button class="btn-secondary btn-sm text-primary" data-edit="${b.id}">Edit</button></td>
       </tr>`;
-    }).join("") || `<tr><td colspan="6" class="py-6 text-center text-gray-500">No blueprints yet</td></tr>`;
+    }).join("") || emptyRow(6, "No blueprints yet");
   } catch (error) {
     showMessage(listMessage, error.message);
   }

@@ -41,27 +41,38 @@ function homePageFor(role) {
   return "/login.html";
 }
 
-/** Menu links per role, shown in <nav id="nav-links"> */
+/** Sidebar icons (inline SVG paths, from the Stitch design). */
+const NAV_ICONS = {
+  "question-bank": '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path><path d="M8 7h6"></path><path d="M8 11h8"></path>',
+  excel: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M8 13h2"></path><path d="M8 17h2"></path><path d="M14 13h2"></path><path d="M14 17h2"></path>',
+  generator: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M9 15h6"></path><path d="M12 18v-6"></path>',
+  sessions: '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"></rect><line x1="16" x2="16" y1="2" y2="6"></line><line x1="8" x2="8" y1="2" y2="6"></line><line x1="3" x2="21" y1="10" y2="10"></line><path d="m9 16 2 2 4-4"></path>',
+  blueprints: '<rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect>',
+  accounts: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
+  master: '<ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14a9 3 0 0 0 18 0V5"></path><path d="M3 12a9 3 0 0 0 18 0"></path>',
+};
+
+/** Menu links per role, shown in <nav id="nav-links">: [label, url, icon, extra urls that also mark it active] */
 const NAV_LINKS = {
   exam_manager: [
-    ["Question Bank", "/question-bank.html"],
-    ["Excel", "/excel.html"],
-    ["Exam Generator", "/manager/generator.html"],
-    ["Exam Sessions", "/manager/exam-sessions.html"],
-    ["Blueprints", "/manager/blueprints.html"],
-    ["Accounts", "/manager/accounts.html"],
-    ["Master Data", "/manager/master-data.html"],
+    ["Question Bank", "/question-bank.html", "question-bank", ["/question-detail.html"]],
+    ["Excel", "/excel.html", "excel"],
+    ["Exam Generator", "/manager/generator.html", "generator"],
+    ["Exam Sessions", "/manager/exam-sessions.html", "sessions", ["/manager/exam-session.html"]],
+    ["Blueprints", "/manager/blueprints.html", "blueprints"],
+    ["Accounts", "/manager/accounts.html", "accounts"],
+    ["Master Data", "/manager/master-data.html", "master"],
   ],
   examiner: [
-    ["Question Bank", "/question-bank.html"],
-    ["Excel", "/excel.html"],
+    ["Question Bank", "/question-bank.html", "question-bank", ["/question-detail.html"]],
+    ["Excel", "/excel.html", "excel"],
   ],
   student: [["My Exams", "/student/exams.html"]],
 };
 
 /**
  * Call at the top of every protected page.
- * Checks login + role, fills the header, and wires the Logout button.
+ * Checks login + role, fills the sidebar and header, and wires the Logout button.
  * requiredRole = null allows every logged-in role.
  */
 async function initPage(requiredRole) {
@@ -73,14 +84,20 @@ async function initPage(requiredRole) {
   const nav = document.getElementById("nav-links");
   if (nav) {
     nav.innerHTML = (NAV_LINKS[user.role] || [])
-      .map(([label, url]) => {
-        const active = location.pathname === url ? " bg-blue-800 text-white" : "";
-        return `<a href="${url}" class="nav-link${active}">${label}</a>`;
+      .map(([label, url, icon, alsoActive]) => {
+        const active = location.pathname === url || (alsoActive || []).includes(location.pathname);
+        const svg = icon
+          ? `<svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[icon]}</svg>`
+          : "";
+        return `<a href="${url}" title="${label}" class="nav-link${active ? " nav-link-active" : ""}"${active ? ' aria-current="page"' : ""}>${svg}<span class="sidebar-label whitespace-nowrap">${label}</span></a>`;
       })
       .join("");
   }
+  setupSidebarToggle();
   const userName = document.getElementById("user-name");
-  if (userName) userName.textContent = `${user.name} (${user.id_number})`;
+  if (userName) userName.textContent = user.name;
+  const userId = document.getElementById("user-id");
+  if (userId) userId.textContent = user.id_number;
   const logoutButton = document.getElementById("logout-btn"); // the exam page has no logout button
   if (logoutButton) {
     logoutButton.addEventListener("click", async () => {
@@ -89,6 +106,25 @@ async function initPage(requiredRole) {
     });
   }
   return user;
+}
+
+/** Expand / collapse the sidebar (<aside id="app-sidebar">). The choice is remembered in this browser. */
+function setupSidebarToggle() {
+  const sidebar = document.getElementById("app-sidebar");
+  const toggle = document.getElementById("sidebar-toggle");
+  if (!sidebar || !toggle) return;
+  const apply = (expanded) => {
+    toggle.setAttribute("aria-expanded", String(expanded));
+    sidebar.classList.toggle("w-64", expanded);
+    sidebar.classList.toggle("w-16", !expanded);
+    sidebar.querySelectorAll(".sidebar-label, .sidebar-logo").forEach((el) => { el.hidden = !expanded; });
+  };
+  apply(localStorage.getItem("sidebar") !== "collapsed");
+  toggle.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-expanded") !== "true";
+    localStorage.setItem("sidebar", expanded ? "expanded" : "collapsed");
+    apply(expanded);
+  });
 }
 
 /** ALWAYS use this when putting user data inside innerHTML. */
@@ -119,14 +155,16 @@ function formatDate(value) {
 }
 
 const STATUS_STYLES = {
-  draft: "bg-yellow-100 text-yellow-800",
-  needs_revision: "bg-orange-100 text-orange-800",
-  approved: "bg-green-100 text-green-800",
-  retired: "bg-gray-200 text-gray-700",
+  draft: "badge-draft",
+  needs_revision: "badge-revision",
+  approved: "badge-success",
+  retired: "badge-neutral",
 };
 
+const STATUS_LABELS = { draft: "Draft", needs_revision: "Needs revision", approved: "Approved", retired: "Retired" };
+
 function statusBadge(status) {
-  return `<span class="badge ${STATUS_STYLES[status] || ""}">${escapeHtml(status.replace("_", " "))}</span>`;
+  return `<span class="badge ${STATUS_STYLES[status] || "badge-neutral"}">${escapeHtml(STATUS_LABELS[status] || status)}</span>`;
 }
 
 /** Fill a <select> with master data. firstOption = label for an empty choice (optional). */
@@ -142,9 +180,16 @@ function showErrorWithDetails(element, error) {
   showMessage(element, error.message);
   if (error.details && error.details.length) {
     element.insertAdjacentHTML("beforeend",
-      `<ul class="mt-2 list-disc pl-5">${error.details
+      `<ul class="mt-gutter-sm list-disc pl-5">${error.details
         .map((d) => `<li>${d.row ? `Row ${d.row}: ` : ""}${escapeHtml(d.message)}</li>`).join("")}</ul>`);
   }
+}
+
+/** Short date + time for tables, e.g. "10 Dec 16:36". */
+function formatShortDate(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  return `${d.toLocaleDateString([], { day: "2-digit", month: "short" })} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
 }
 
 /** 2790 -> "46 min 30 s" */
@@ -166,4 +211,99 @@ function levelLabel(level) {
 function fillLevelSelect(select, firstOption) {
   select.innerHTML = (firstOption ? `<option value="">${escapeHtml(firstOption)}</option>` : "") +
     Object.entries(LEVELS).map(([value, name]) => `<option value="${value}">${value} — ${name}</option>`).join("");
+}
+
+/** Exam session status badge: draft / open / closed */
+const SESSION_STATUS = {
+  draft: ["Draft", "badge-draft"],
+  open: ["Open", "badge-success"],
+  closed: ["Closed", "badge-neutral"],
+};
+
+function sessionBadge(status) {
+  const [label, style] = SESSION_STATUS[status] || [status, "badge-neutral"];
+  return `<span class="badge ${style}">${escapeHtml(label)}</span>`;
+}
+
+/** Segmented filter buttons (<div class="segmented"> with <button data-value>). Calls onChange(value). */
+function setupSegmented(group, onChange) {
+  group.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-value]");
+    if (!button) return;
+    group.querySelectorAll("button[data-value]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    onChange(button.dataset.value);
+  });
+}
+
+/** One row spanning the whole table, for "no data" / "loading" text. */
+function emptyRow(colspan, text) {
+  return `<tr><td colspan="${colspan}" class="py-gutter-xl text-center text-on-surface-variant">${escapeHtml(text)}</td></tr>`;
+}
+
+/** Level badge: Level 1 green, Level 2 amber, Level 3 red. full = "Level 2 (Medium)" instead of "Level 2". */
+function levelBadge(level, full = false) {
+  const style = { 1: "badge-success", 2: "badge-draft", 3: "badge-error" }[level] || "badge-neutral";
+  return `<span class="badge ${style}">${full ? levelLabel(level) : `Level ${level}`}</span>`;
+}
+
+/** Summary separator dot */
+const DOT = '<span class="text-outline-variant" aria-hidden="true">·</span>';
+
+/**
+ * Styled replacement for confirm() / prompt(). Returns a Promise.
+ *   await confirmDialog({ title: "Retire question?", message: "...", confirmLabel: "Retire", danger: true }) -> true / false
+ *   await confirmDialog({ title: "Request revision", input: "textarea", inputLabel: "Revision note" })   -> text / null
+ * With `input` ("text" or "textarea") the dialog asks for a value; `value` = starting text, `required` = cannot be empty.
+ */
+function confirmDialog({ title, message = "", confirmLabel = "OK", cancelLabel = "Cancel", danger = false,
+  input = null, inputLabel = "", value = "", required = true }) {
+  return new Promise((resolve) => {
+    const box = document.createElement("div");
+    box.className = "fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/50 p-gutter-lg";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.dataset.confirmDialog = "";
+    const field = input === "textarea"
+      ? `<textarea rows="4" class="input" data-dialog-input></textarea>`
+      : `<input type="text" class="input" data-dialog-input>`;
+    box.innerHTML = `
+      <form class="flex w-full max-w-md flex-col gap-gutter-md rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg shadow-xl">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <h2 class="font-headline text-headline-md text-on-surface">${escapeHtml(title)}</h2>
+          <button type="button" data-dialog-cancel aria-label="Close dialog" class="rounded p-gutter-xs text-on-surface-variant hover:bg-surface-container-low">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        ${message ? `<p class="whitespace-pre-line font-body text-body-md text-on-surface-variant">${escapeHtml(message)}</p>` : ""}
+        ${input ? `<label class="flex flex-col gap-gutter-xs">${inputLabel ? `<span class="font-label text-label-md text-on-surface">${escapeHtml(inputLabel)}</span>` : ""}${field}</label>` : ""}
+        <div class="flex items-center justify-end gap-gutter-sm border-t border-outline-variant pt-gutter-sm">
+          <button type="button" data-dialog-cancel class="btn-secondary">${escapeHtml(cancelLabel)}</button>
+          <button type="submit" class="${danger ? "btn-danger" : "btn-primary"}">${escapeHtml(confirmLabel)}</button>
+        </div>
+      </form>`;
+    const form = box.querySelector("form");
+    const field_ = box.querySelector("[data-dialog-input]");
+    const submit = box.querySelector("button[type=submit]");
+    const close = (result) => {
+      document.removeEventListener("keydown", onKey);
+      box.remove();
+      resolve(result);
+    };
+    const onKey = (event) => { if (event.key === "Escape") close(input ? null : false); };
+    if (field_) {
+      field_.value = value;
+      const check = () => { submit.disabled = required && !field_.value.trim(); };
+      field_.addEventListener("input", check);
+      check();
+    }
+    box.querySelectorAll("[data-dialog-cancel]").forEach((b) => b.addEventListener("click", () => close(input ? null : false)));
+    box.addEventListener("click", (event) => { if (event.target === box) close(input ? null : false); });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      close(input ? field_.value.trim() : true);
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(box);
+    (field_ || submit).focus();
+  });
 }

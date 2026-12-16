@@ -6,19 +6,14 @@ let currentSession = null;
 let allStudents = [];      // active student accounts
 let registeredIds = new Set();
 
-const SESSION_STATUS_STYLES = {
-  draft: "bg-yellow-100 text-yellow-800",
-  open: "bg-green-100 text-green-800",
-  closed: "bg-gray-200 text-gray-700",
-};
-
 function renderSession(s) {
   const isDraft = s.status === "draft";
   document.title = `${s.title} — LMS Question Bank`;
   document.getElementById("s-title").textContent = `${s.title} — Examination ${s.exam_number}`;
-  document.getElementById("s-status").innerHTML = `<span class="badge ${SESSION_STATUS_STYLES[s.status]}">${s.status}</span>`;
-  document.getElementById("s-meta").textContent =
-    `Course code ${s.course_code} · ${s.blueprint_name ? `Blueprint: ${s.blueprint_name}` : "Manual pick"} (${s.aircraft_type}) · ` +
+  document.getElementById("s-status").innerHTML = sessionBadge(s.status);
+  const strong = (text) => `<strong class="font-semibold text-on-surface">${escapeHtml(text)}</strong>`;
+  document.getElementById("s-meta").innerHTML =
+    `Course code: ${strong(s.course_code)} · ${s.blueprint_name ? `Blueprint: ${strong(s.blueprint_name)}` : "Manual pick"} · ${escapeHtml(s.aircraft_type)} · ` +
     (s.question_count ? `${s.question_count} questions · ${formatSeconds(s.duration_seconds)}` : "questions not generated yet") +
     ` · ${s.participant_count} participants`;
 
@@ -26,7 +21,7 @@ function renderSession(s) {
   editForm.elements.exam_number.value = s.exam_number;
   editForm.elements.course_code.value = s.course_code;
   // Only a draft session can be changed
-  for (const element of editForm.elements) element.disabled = !isDraft;
+  document.getElementById("edit-section").hidden = !isDraft;
   document.getElementById("generate-btn").hidden = !isDraft || !s.blueprint_id;  // manual-pick exams have no blueprint
   document.getElementById("generator-btn").hidden = !isDraft;
   document.getElementById("generator-btn").href = `/manager/generator.html?session=${s.id}`;
@@ -38,11 +33,19 @@ function renderSession(s) {
 }
 
 // ---------- Participants ----------
-const PARTICIPANT_STATUS_STYLES = {
-  registered: "bg-gray-100 text-gray-700",
-  in_progress: "bg-blue-100 text-blue-800",
-  submitted: "bg-green-100 text-green-800",
+const PARTICIPANT_STATUS = {
+  registered: ["Registered", "badge-neutral"],
+  in_progress: ["In progress", "badge-draft"],
+  submitted: ["Submitted", "badge-success"],
 };
+
+function participantBadge(p) {
+  const [label, style] = PARTICIPANT_STATUS[p.status] || [p.status, "badge-neutral"];
+  const how = p.submit_type && p.submit_type !== "manual" ? ` (${p.submit_type.replace("_", " ")})` : "";
+  return `<span class="badge ${style}">${label}${escapeHtml(how)}</span>`;
+}
+
+const NONE = '<span class="muted">—</span>';
 
 async function loadParticipants() {
   const { summary, participants } = await api("GET", `/exam-sessions/${sessionId}/results`);
@@ -50,39 +53,49 @@ async function loadParticipants() {
   registeredIds = new Set(participants.map((p) => p.account_id));
   document.getElementById("p-count").textContent = `(${participants.length})`;
   const isDraft = currentSession.status === "draft";
-  document.getElementById("participant-rows").innerHTML = participants.map((p) => `
-    <tr>
-      <td class="font-mono">${escapeHtml(p.id_number)}</td>
-      <td>${escapeHtml(p.name)}</td>
-      <td><span class="badge ${PARTICIPANT_STATUS_STYLES[p.status]}">${p.status.replace("_", " ")}</span>
-          ${p.submit_type && p.submit_type !== "manual" ? `<span class="text-xs text-gray-500">(${p.submit_type.replace("_", " ")})</span>` : ""}</td>
-      <td class="whitespace-nowrap">${formatDate(p.started_at)}</td>
-      <td class="whitespace-nowrap">${formatDate(p.submitted_at)}</td>
-      <td>${p.duration_seconds === null ? "" : formatSeconds(p.duration_seconds)}</td>
-      <td>${p.correct_count === null ? "" : `${p.correct_count} / ${p.correct_count + p.wrong_count}`}</td>
-      <td class="font-semibold">${p.score === null ? "" : p.score}</td>
-      <td>${p.passed === null ? "" : p.passed
-        ? `<span class="badge bg-green-100 text-green-800">PASS</span>`
-        : `<span class="badge bg-red-100 text-red-800">REMEDIAL</span>`}</td>
-      <td class="text-right">
-        ${isDraft ? `<button class="btn-danger btn-sm" data-remove="${p.id}">Remove</button>` : ""}
-        ${p.status === "in_progress" && p.device_locked
-          ? `<button class="btn-secondary btn-sm" data-relogin="${p.id}" title="Let the student continue on another computer">Allow re-login</button>` : ""}
-      </td>
-    </tr>`).join("") || `<tr><td colspan="10" class="py-6 text-center text-gray-500">No participants yet</td></tr>`;
+  document.getElementById("participant-rows").innerHTML = participants.map((p) => {
+    const actions = [
+      isDraft ? `<button class="btn-secondary btn-sm border-error text-error hover:bg-error-container" data-remove="${p.id}">Remove</button>` : "",
+      p.status === "in_progress" && p.device_locked
+        ? `<button class="btn-secondary btn-sm border-revision text-revision hover:bg-revision-container" data-relogin="${p.id}" title="Let the student continue on another computer">Allow re-login</button>` : "",
+    ].join("");
+    return `<tr>
+      <td class="code">${escapeHtml(p.id_number)}</td>
+      <td class="whitespace-nowrap">${escapeHtml(p.name)}</td>
+      <td>${participantBadge(p)}</td>
+      <td class="whitespace-nowrap tabular-nums muted">${p.started_at ? formatShortDate(p.started_at) : NONE}</td>
+      <td class="whitespace-nowrap tabular-nums muted">${p.submitted_at ? formatShortDate(p.submitted_at) : NONE}</td>
+      <td class="whitespace-nowrap tabular-nums muted">${p.duration_seconds === null ? NONE : formatSeconds(p.duration_seconds)}</td>
+      <td class="whitespace-nowrap font-mono text-mono-md tabular-nums">${p.correct_count === null ? NONE : `${p.correct_count} / ${p.correct_count + p.wrong_count}`}</td>
+      <td class="font-mono text-mono-md tabular-nums">${p.score === null ? NONE : p.score}</td>
+      <td>${p.passed === null ? NONE : p.passed
+        ? '<span class="badge badge-success">PASS</span>'
+        : '<span class="badge badge-error">REMEDIAL</span>'}</td>
+      <td class="whitespace-nowrap text-right">${actions || NONE}</td>
+    </tr>`;
+  }).join("") || emptyRow(10, "No participants yet");
   renderStudentList();
   if (summary.submitted) loadAnalysis();
 }
 
 function renderSummary(s) {
   const box = document.getElementById("results-summary");
-  box.hidden = currentSession.status === "draft";
-  document.getElementById("summary-text").textContent =
-    `Submitted ${s.submitted} of ${s.participants} · In progress ${s.in_progress} · Not started ${s.not_started} · ` +
-    `PASS ${s.passed} · REMEDIAL ${s.remedial}` +
-    (s.average_score === null ? "" : ` · Average ${s.average_score} · Highest ${s.highest_score} · Lowest ${s.lowest_score}`) +
-    ` · Pass mark ${s.pass_percent}%`;
-  document.getElementById("export-btn").href = `/api/exam-sessions/${sessionId}/results/export`;
+  const exportButton = document.getElementById("export-btn");
+  box.hidden = exportButton.hidden = currentSession.status === "draft";
+  const item = (label, value, color = "") => `<span class="${color}">${label} <strong class="font-semibold">${value}</strong></span>`;
+  const items = [
+    item("Submitted", `${s.submitted} of ${s.participants}`),
+    item("In progress", s.in_progress),
+    item("Not started", s.not_started),
+    item("PASS", s.passed, "text-on-success-container"),
+    item("REMEDIAL", s.remedial, "text-on-error-container"),
+  ];
+  if (s.average_score !== null) {
+    items.push(item("Average", s.average_score), item("Highest", s.highest_score), item("Lowest", s.lowest_score));
+  }
+  items.push(item("Pass mark", `${s.pass_percent}%`));
+  box.innerHTML = items.join(DOT);
+  exportButton.href = `/api/exam-sessions/${sessionId}/results/export`;
 }
 
 async function loadAnalysis() {
@@ -91,15 +104,16 @@ async function loadAnalysis() {
   document.getElementById("analysis-section").hidden = false;
   document.getElementById("analysis-rows").innerHTML = rows.map((q) => {
     const chosen = Object.entries(q.option_counts).map(([key, count]) =>
-      `<span class="${key === q.correct_answer ? "font-semibold text-green-700" : ""}">${key}: ${count}</span>`).join(" · ");
-    const low = q.percent_correct < 50 ? "text-red-700 font-semibold" : "";
+      `<span class="${key === q.correct_answer ? "font-semibold text-on-success-container" : ""}">${key}: ${count}</span>`).join(" · ");
+    const color = q.percent_correct < 50 ? "text-error" : q.percent_correct >= 75 ? "text-success" : "";
     return `<tr>
-      <td class="whitespace-nowrap font-mono"><a class="text-blue-700 underline" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
-      <td>${escapeHtml(q.ata_chapter)}</td><td>${q.level}</td>
-      <td>${escapeHtml(q.question_text.length > 70 ? q.question_text.slice(0, 70) + "…" : q.question_text)}</td>
-      <td>${q.correct_answer}</td>
-      <td class="${low}">${q.percent_correct}%</td>
-      <td class="whitespace-nowrap text-xs">${chosen}</td>
+      <td class="whitespace-nowrap"><a class="code link" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
+      <td class="tabular-nums">${escapeHtml(q.ata_chapter)}</td>
+      <td>${levelBadge(q.level)}</td>
+      <td>${escapeHtml(q.question_text.length > 90 ? q.question_text.slice(0, 90) + "…" : q.question_text)}</td>
+      <td class="font-mono text-mono-md text-on-success-container">${q.correct_answer}</td>
+      <td class="font-mono text-mono-md tabular-nums ${color}">${q.percent_correct}%</td>
+      <td class="whitespace-nowrap tabular-nums muted">${chosen}</td>
     </tr>`;
   }).join("");
 }
@@ -110,9 +124,10 @@ function renderStudentList() {
   const shown = allStudents.filter((s) => !registeredIds.has(s.id) &&
     (!search || s.id_number.toLowerCase().includes(search) || s.name.toLowerCase().includes(search)));
   document.getElementById("student-list").innerHTML = shown.map((s) => `
-    <label class="flex items-center gap-2"><input type="checkbox" value="${s.id}">
-      <span class="font-mono">${escapeHtml(s.id_number)}</span> ${escapeHtml(s.name)}</label>`).join("") ||
-    `<p class="text-gray-500">No students to add. Create student accounts in Accounts.</p>`;
+    <label class="flex cursor-pointer items-center gap-gutter-sm rounded px-gutter-sm py-gutter-xs hover:bg-surface-container-low">
+      <input type="checkbox" value="${s.id}" class="rounded-sm border-outline text-primary focus:ring-primary">
+      <span class="code">${escapeHtml(s.id_number)}</span> <span class="truncate">${escapeHtml(s.name)}</span></label>`).join("") ||
+    `<p class="px-gutter-sm py-gutter-xs text-on-surface-variant">No students to add. Create student accounts in Accounts.</p>`;
 }
 
 async function loadQuestionsAndInstructions(questionCount) {
@@ -131,9 +146,9 @@ async function loadQuestionsAndInstructions(questionCount) {
   document.getElementById("q-count").textContent = `(${questions.length})`;
   document.getElementById("question-rows").innerHTML = questions.map((q) => `
     <tr>
-      <td class="whitespace-nowrap font-mono"><a class="text-blue-700 underline" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
-      <td>${escapeHtml(q.ata_chapter)}</td><td>${q.level}</td><td>${q.option_count}</td>
-      <td>${escapeHtml(q.question_text)}</td>
+      <td class="whitespace-nowrap"><a class="code link" href="/question-detail.html?id=${q.question_id}">${escapeHtml(q.code)}</a></td>
+      <td class="tabular-nums">${escapeHtml(q.ata_chapter)}</td><td class="tabular-nums">${q.level}</td><td class="tabular-nums">${q.option_count}</td>
+      <td class="min-w-[12rem]">${escapeHtml(q.question_text)}</td>
     </tr>`).join("");
 }
 
@@ -174,7 +189,7 @@ document.getElementById("generate-btn").addEventListener("click", async () => {
 });
 
 document.getElementById("delete-btn").addEventListener("click", async () => {
-  if (!confirm("Delete this exam session?")) return;
+  if (!(await confirmDialog({ title: "Delete exam session?", message: "The session, its questions and participants are removed.", confirmLabel: "Delete", danger: true }))) return;
   try {
     await api("DELETE", `/exam-sessions/${sessionId}`);
     location.href = "/manager/exam-sessions.html";
@@ -201,13 +216,15 @@ document.getElementById("add-participants-btn").addEventListener("click", async 
 });
 
 document.getElementById("participant-rows").addEventListener("click", async (event) => {
-  const { remove, relogin } = event.target.dataset;
+  const button = event.target.closest("button");
+  if (!button) return;
+  const { remove, relogin } = button.dataset;
   if (!remove && !relogin) return;
   try {
     if (remove) {
       await api("DELETE", `/exam-sessions/${sessionId}/participants/${remove}`);
     } else {
-      if (!confirm("Allow this student to continue on another computer? The timer keeps running.")) return;
+      if (!(await confirmDialog({ title: "Allow re-login?", message: "The student can continue on another computer. The timer keeps running.", confirmLabel: "Allow re-login" }))) return;
       await api("POST", `/exam-sessions/${sessionId}/participants/${relogin}/allow-relogin`);
       showMessage(participantMessage, "Re-login allowed. The student can now continue on another computer.", "success");
     }
@@ -218,7 +235,7 @@ document.getElementById("participant-rows").addEventListener("click", async (eve
 });
 
 document.getElementById("open-btn").addEventListener("click", async () => {
-  if (!confirm("Open this session? Students can then start the exam. Questions and participants can no longer be changed.")) return;
+  if (!(await confirmDialog({ title: "Open session?", message: "Students can then start the exam. Questions and participants can no longer be changed.", confirmLabel: "Open Session" }))) return;
   try {
     await api("POST", `/exam-sessions/${sessionId}/open`);
     showMessage(message, "Session opened.", "success");
@@ -229,7 +246,7 @@ document.getElementById("open-btn").addEventListener("click", async () => {
 });
 
 document.getElementById("close-btn").addEventListener("click", async () => {
-  if (!confirm("Close this session? Students who are still working will be submitted automatically.")) return;
+  if (!(await confirmDialog({ title: "Close session?", message: "Students who are still working will be submitted automatically.", confirmLabel: "Close Session", danger: true }))) return;
   try {
     await api("POST", `/exam-sessions/${sessionId}/close`);
     showMessage(message, "Session closed.", "success");

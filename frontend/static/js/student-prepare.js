@@ -4,14 +4,34 @@ const waitText = document.getElementById("wait-text");
 const message = document.getElementById("message");
 let refreshTimer = null;
 
-/** Instructions text: paragraphs are separated by an empty line. Paragraph 1 = title block. */
+/** Make numbers and units bold: "48 minutes", "100 marks", "75%", "32 questions", "3,125 marks". */
+function emphasize(text) {
+  return escapeHtml(text).replace(/(\d[\d.,]*\s*(?:minutes?(?: \d+ seconds?)?|marks|questions|%))/g, '<strong class="font-semibold">$1</strong>');
+}
+
+/**
+ * Instructions text: paragraphs are separated by an empty line.
+ * Paragraph 1 = title block (3 lines), "Course Code: ..." goes under the title,
+ * the cheating rule ("Any trainee ...") is shown in the warning box, the rest is normal text.
+ */
 function renderInstructions(text) {
   const [titleBlock, ...paragraphs] = text.split("\n\n");
-  const lines = titleBlock.split("\n");
-  document.getElementById("title-block").innerHTML = lines.map((line, i) =>
-    `<p class="${i === 0 ? "text-xl" : "text-lg"}">${escapeHtml(line)}</p>`).join("");
-  document.getElementById("body-block").innerHTML = paragraphs.map((p, i) =>
-    `<p class="${i === 0 ? "text-center" : ""}">${escapeHtml(p)}</p>`).join(""); // first one = Course Code
+  const [label, title, ...rest] = titleBlock.split("\n");
+  let header = `<p class="font-label text-label-md uppercase tracking-wider text-on-surface-variant">${escapeHtml(label)}</p>
+    <h1 class="font-headline text-headline-lg text-primary">${escapeHtml(title || "")}</h1>` +
+    rest.map((line) => `<p class="font-headline text-headline-md text-on-surface">${escapeHtml(line)}</p>`).join("");
+  const body = [];
+  let warning = "";
+  for (const p of paragraphs) {
+    if (p.startsWith("Course Code")) header += `<p class="font-mono text-mono-md text-on-surface-variant">${escapeHtml(p)}</p>`;
+    else if (p.startsWith("Any trainee")) warning = p;
+    else body.push(`<p>${emphasize(p)}</p>`);
+  }
+  document.getElementById("title-block").innerHTML = header;
+  document.getElementById("body-block").innerHTML = body.join("");
+  const warningBlock = document.getElementById("warning-block");
+  warningBlock.textContent = warning;
+  warningBlock.hidden = !warning;
 }
 
 async function load() {
