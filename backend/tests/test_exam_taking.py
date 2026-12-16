@@ -34,7 +34,7 @@ def second_browser():
 
 
 def start(client, exam_id):
-    response = client.post(f"/api/student/exams/{exam_id}/start")
+    response = client.post(f"/api/student/exams/{exam_id}/start", json={"agreed": True})
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -198,7 +198,7 @@ def test_device_lock_and_allow_relogin(client, exam_id, second_browser):
     first = start(client, exam_id)
 
     login(second_browser, "S001")  # same student, another computer
-    locked = second_browser.post(f"/api/student/exams/{exam_id}/start")
+    locked = second_browser.post(f"/api/student/exams/{exam_id}/start", json={"agreed": True})
     assert locked.status_code == 409 and locked.json()["code"] == "DEVICE_LOCKED"
     assert second_browser.get(f"/api/student/exams/{exam_id}/questions").json()["code"] == "DEVICE_LOCKED"
 
@@ -232,3 +232,36 @@ def test_reference_never_sent_to_student(client, session, exam_id):
     response = client.get(f"/api/student/exams/{exam_id}/questions")
     assert "AMM SECRET 99" not in response.text
     assert all("reference" not in q for q in response.json()["questions"])
+
+
+# ---------- examination agreement ----------
+
+def test_start_requires_agreement(client, session, exam_id):
+    from sqlmodel import select
+
+    from backend.app.models import ExamAgreement
+
+    prep = client.get(f"/api/student/exams/{exam_id}").json()
+    assert prep["agreement"].startswith("EXAMINATION AGREEMENT")
+    assert prep["agreed"] is False
+
+    refused = client.post(f"/api/student/exams/{exam_id}/start")
+    assert refused.status_code == 422
+    assert refused.json()["message"] == "Please agree to the Examination Agreement first"
+    assert client.post(f"/api/student/exams/{exam_id}/start", json={"agreed": False}).status_code == 422
+
+    assert client.post(f"/api/student/exams/{exam_id}/start", json={"agreed": True}).status_code == 200
+    assert len(session.exec(select(ExamAgreement)).all()) == 1
+    assert client.get(f"/api/student/exams/{exam_id}").json()["agreed"] is True
+
+
+def test_continue_needs_no_new_agreement(client, session, exam_id):
+    from sqlmodel import select
+
+    from backend.app.models import ExamAgreement
+
+    start(client, exam_id)
+    again = client.post(f"/api/student/exams/{exam_id}/start")  # "Continue", no body
+    assert again.status_code == 200
+    assert client.post(f"/api/student/exams/{exam_id}/start", json={"agreed": True}).status_code == 200
+    assert len(session.exec(select(ExamAgreement)).all()) == 1  # still one row

@@ -284,6 +284,16 @@ class Answer(SQLModel, table=True):
     answered_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
+class ExamAgreement(SQLModel, table=True):
+    """The student agreed to config.EXAM_AGREEMENT_TEXT before the first Start."""
+
+    __tablename__ = "exam_agreement"
+
+    id: int | None = Field(default=None, primary_key=True)
+    participant_session_id: int = Field(foreign_key="participant_session.id", unique=True)
+    agreed_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
 class Result(SQLModel, table=True):
     __tablename__ = "result"
 

@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, Request
 from sqlmodel import Session, SQLModel, select
 
+from .. import config
 from ..auth import require_role
 from ..db import get_session
 from ..errors import AppError
@@ -24,6 +25,7 @@ from ..models import (
     Account,
     Answer,
     DeliveredQuestion,
+    ExamAgreement,
     ExamSession,
     ParticipantSession,
     ParticipantStatus,
@@ -54,6 +56,12 @@ class ExamListItem(SQLModel):
 class ExamPreparation(ExamListItem):
     instructions: str
     can_start: bool
+    agreement: str  # config.EXAM_AGREEMENT_TEXT
+    agreed: bool    # the student already agreed (needed before the first Start)
+
+
+class StartIn(SQLModel):
+    agreed: bool = False
 
 
 class StartOut(SQLModel):
@@ -191,17 +199,27 @@ def preparation(session_id: int, session: Session = Depends(get_session), user: 
         question_count=exam.question_count, duration_seconds=exam.duration_seconds,
         instructions=render_instructions(session, exam),
         can_start=exam.status == SessionStatus.open and participant.status != ParticipantStatus.submitted,
+        agreement=config.EXAM_AGREEMENT_TEXT,
+        agreed=has_agreed(session, participant),
     )
+
+
+def has_agreed(session: Session, participant: ParticipantSession) -> bool:
+    return session.exec(
+        select(ExamAgreement).where(ExamAgreement.participant_session_id == participant.id)
+    ).first() is not None
 
 
 @router.post("/{session_id}/start", response_model=StartOut)
 def start_exam(
     session_id: int,
     request: Request,
+    data: StartIn | None = None,
     session: Session = Depends(get_session),
     user: Account = Depends(student_only),
 ):
-    """Start the exam, or continue it (same browser, or after the Exam Manager allowed re-login)."""
+    """Start the exam, or continue it (same browser, or after the Exam Manager allowed re-login).
+    The first Start needs {"agreed": true} (Examination Agreement); the agreement is recorded."""
     exam, participant = get_my_participation(session, user, session_id)
     finish_if_time_is_up(session, exam, participant)
     if participant.status == ParticipantStatus.submitted:
@@ -211,6 +229,10 @@ def start_exam(
 
     tokens = browser_tokens(request)
     if participant.status == ParticipantStatus.registered:
+        if not has_agreed(session, participant):
+            if not (data and data.agreed):
+                raise AppError("VALIDATION_ERROR", "Please agree to the Examination Agreement first", 422)
+            session.add(ExamAgreement(participant_session_id=participant.id))
         now = utcnow()
         participant.status = ParticipantStatus.in_progress
         participant.started_at = now

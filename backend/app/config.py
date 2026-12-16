@@ -66,6 +66,25 @@ It comprises {question_count} questions which require you to select the letter (
 Any trainee found during an examination to be cheating or in possession of material pertaining to the examination subject other than the examination papers and associated authorized documentation shall be disqualified from the training and may not take any training for at least 12 months after the date on the incident (Refer.to : TPM Sec.2.8)"""
 
 
+# The student must agree to this before the first Start (shown in a popup on the preparation page).
+# Paragraphs are separated by an empty line. Draft text — edit freely.
+EXAM_AGREEMENT_TEXT = """EXAMINATION AGREEMENT
+
+By starting this examination I agree that:
+
+1. I will answer the questions myself, without help from any other person.
+
+2. I will not bring, open or use any material, notes, books, phones or other devices during the examination. Course materials in this application are closed while my exam is in progress.
+
+3. I will not leave my computer or move to another computer without permission from the Exam Manager.
+
+4. The time runs continuously from the moment I press Start. When the time is up, my answers are submitted automatically.
+
+5. My answers cannot be changed after they are submitted.
+
+6. Any trainee found cheating or in possession of material pertaining to the examination subject shall be disqualified from the training and may not take any training for at least 12 months after the date of the incident (Refer to: TPM Sec.2.8)."""
+
+
 def ensure_storage_dirs() -> None:
     for folder in (STORAGE_DIR, IMAGE_DIR, BACKUP_DIR, MATERIAL_DIR):
         folder.mkdir(parents=True, exist_ok=True)
