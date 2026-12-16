@@ -7,7 +7,7 @@ async function loadCourses() {
       const percent = c.material_count ? Math.round((c.opened_count / c.material_count) * 100) : 0;
       return `
         <article class="flex flex-wrap items-center justify-between gap-gutter-md rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg">
-          <div class="flex min-w-0 flex-1 flex-col gap-gutter-sm">
+          <div class="flex w-full min-w-0 flex-col gap-gutter-sm sm:w-auto sm:flex-1">
             <div class="flex flex-col gap-gutter-xs">
               <h2 class="font-headline text-headline-md text-on-surface">${escapeHtml(c.title)}</h2>
               <p class="font-body text-body-md text-on-surface-variant">${escapeHtml(c.course_code || "No course code")} · ${escapeHtml(c.aircraft_type)}</p>
@@ -19,7 +19,7 @@ async function loadCourses() {
               <span class="font-body text-body-md tabular-nums text-on-surface-variant">${c.opened_count} of ${c.material_count} materials opened</span>
             </div>
           </div>
-          <a class="btn-primary px-gutter-lg" href="/student/course.html?id=${c.id}">Open</a>
+          <a class="btn-primary w-full px-gutter-lg sm:w-auto" href="/student/course.html?id=${c.id}">Open</a>
         </article>`;
     }).join("") || '<div class="card text-center text-on-surface-variant">You are not enrolled in any course yet.</div>';
   } catch (error) {
