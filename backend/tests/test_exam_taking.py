@@ -195,25 +195,36 @@ def test_manager_list_submits_expired_students(client, session, exam_id):
 # ---------- one browser only ----------
 
 def test_device_lock_and_allow_relogin(client, exam_id, second_browser):
+    """The student's PC dies mid-exam. Another computer is refused (one login per account)
+    until the Exam Manager presses Allow re-login, which frees the login AND the exam lock."""
     first = start(client, exam_id)
 
-    login(second_browser, "S001")  # same student, another computer
-    locked = second_browser.post(f"/api/student/exams/{exam_id}/start", json={"agreed": True})
-    assert locked.status_code == 409 and locked.json()["code"] == "DEVICE_LOCKED"
-    assert second_browser.get(f"/api/student/exams/{exam_id}/questions").json()["code"] == "DEVICE_LOCKED"
+    refused = second_browser.post("/api/auth/login", json={"id_number": "S001"})  # same student, another computer
+    assert refused.status_code == 409 and refused.json()["code"] == "ALREADY_LOGGED_IN"
 
-    # Exam Manager unlocks
-    row = participant_row(client, exam_id)
-    assert row["device_locked"] is True
-    unlocked = client.post(f"/api/exam-sessions/{exam_id}/participants/{row['id']}/allow-relogin").json()
-    assert unlocked["device_locked"] is False
+    with TestClient(app, raise_server_exceptions=False) as manager_browser:
+        row = participant_row(manager_browser, exam_id)
+        assert row["device_locked"] is True
+        unlocked = manager_browser.post(f"/api/exam-sessions/{exam_id}/participants/{row['id']}/allow-relogin").json()
+        assert unlocked["device_locked"] is False
 
+    login(second_browser, "S001")
     moved = start(second_browser, exam_id)
     assert moved["deadline_at"] == first["deadline_at"]  # timer keeps running
     assert len(questions(second_browser, exam_id)) == TOTAL
 
-    login(client, "S001")  # the old computer is now locked out
-    assert client.get(f"/api/student/exams/{exam_id}/questions").json()["code"] == "DEVICE_LOCKED"
+    # the old computer is now signed out and cannot sign in while the new one is active
+    assert client.get(f"/api/student/exams/{exam_id}/questions").status_code == 401
+    assert client.post("/api/auth/login", json={"id_number": "S001"}).status_code == 409
+
+
+def test_exam_device_lock_still_applies_after_a_new_login(client, exam_id, second_browser):
+    """Logging out does not move an exam: another computer is still DEVICE_LOCKED."""
+    start(client, exam_id)
+    client.post("/api/auth/logout")
+    login(second_browser, "S001")
+    locked = second_browser.post(f"/api/student/exams/{exam_id}/start", json={"agreed": True})
+    assert locked.status_code == 409 and locked.json()["code"] == "DEVICE_LOCKED"
 
 
 def test_allow_relogin_only_while_working(client, exam_id):

@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Depends, Request, Response
 from sqlmodel import Session, SQLModel, select
 
-from ..auth import get_current_user, verify_password
+import secrets
+
+from ..auth import end_login_session, get_current_user, get_login_session, login_expired, verify_password
 from ..db import get_session
 from ..errors import AppError
-from ..models import Account, Role
+from ..models import Account, LoginSession, Role, utcnow
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -33,13 +35,44 @@ def login(data: LoginRequest, request: Request, session: Session = Depends(get_s
         raise invalid
     # examiner / student: password is ignored
 
+    # This browser's previous login (same account again, or another user on a shared PC) ends.
+    browser_token = request.session.get("login_token")
+    if browser_token:
+        previous = session.exec(select(LoginSession).where(LoginSession.token == browser_token)).first()
+        if previous is not None:
+            session.delete(previous)
+            session.flush()
+
+    # One login per account: refuse while it is active on another computer.
+    existing = get_login_session(session, account.id)
+    if existing is not None:
+        if not login_expired(existing, utcnow()):
+            raise AppError(
+                "ALREADY_LOGGED_IN",
+                "This account is already signed in on another computer. "
+                "Log out there first, or ask the Exam Manager to reset the login.",
+                409,
+            )
+        session.delete(existing)
+        session.flush()
+
+    token = secrets.token_hex(16)
+    session.add(LoginSession(account_id=account.id, token=token))
+    session.commit()
     request.session.clear()
     request.session["account_id"] = account.id
+    request.session["login_token"] = token
     return account
 
 
 @router.post("/logout", status_code=204)
-def logout(request: Request):
+def logout(request: Request, session: Session = Depends(get_session)):
+    token = request.session.get("login_token")
+    if token:
+        row = session.exec(select(LoginSession).where(LoginSession.token == token)).first()
+        if row is not None:
+            end_login_session(session, row.account_id)
+            session.commit()
     request.session.clear()
     return Response(status_code=204)
 

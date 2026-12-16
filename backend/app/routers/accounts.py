@@ -7,14 +7,14 @@ those are made with the create-manager command). Students can also be imported f
 import io
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Response, UploadFile
 from openpyxl import Workbook, load_workbook
 from sqlmodel import Session, SQLModel, col, or_, select
 
-from ..auth import require_role
+from ..auth import end_login_session, login_expired, require_role
 from ..db import get_session
 from ..errors import AppError
-from ..models import Account, Role
+from ..models import Account, LoginSession, Role, utcnow
 from .question_excel import add_row, cell_text, set_widths, xlsx_response
 
 router = APIRouter(
@@ -46,6 +46,12 @@ class AccountOut(SQLModel):
     role: Role
     is_active: bool
     created_at: datetime
+    logged_in: bool = False  # has an active login session right now
+
+
+def logged_in_ids(session: Session) -> set[int]:
+    now = utcnow()
+    return {row.account_id for row in session.exec(select(LoginSession)).all() if not login_expired(row, now)}
 
 
 def clean_text(value: str, field: str) -> str:
@@ -74,7 +80,18 @@ def list_accounts(
     if search:
         pattern = f"%{search.strip()}%"
         query = query.where(or_(col(Account.id_number).ilike(pattern), col(Account.name).ilike(pattern)))
-    return session.exec(query.order_by(Account.name)).all()
+    online = logged_in_ids(session)
+    return [AccountOut(**a.model_dump(), logged_in=a.id in online) for a in session.exec(query.order_by(Account.name)).all()]
+
+
+@router.post("/{account_id}/reset-login", status_code=204)
+def reset_login(account_id: int, session: Session = Depends(get_session)):
+    """End the account's login session, e.g. after its PC crashed, so it can sign in elsewhere."""
+    if session.get(Account, account_id) is None:
+        raise AppError("NOT_FOUND", "Account not found", 404)
+    end_login_session(session, account_id)
+    session.commit()
+    return Response(status_code=204)
 
 
 @router.post("", response_model=AccountOut, status_code=201)

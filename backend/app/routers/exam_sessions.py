@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlmodel import Session, SQLModel, col, func, select
 
 from .. import config
-from ..auth import require_role
+from ..auth import end_login_session, require_role
 from ..db import get_session
 from ..errors import AppError
 from ..models import (
@@ -552,6 +552,7 @@ def allow_relogin(session_id: int, participant_id: int, session: Session = Depen
     if participant.status != ParticipantStatus.in_progress:
         raise AppError("INVALID_STATUS_TRANSITION", "Only a student who is taking the exam can be unlocked", 409)
     participant.device_token = None
+    end_login_session(session, participant.account_id)  # the student can sign in on the other computer
     session.add(participant)
     session.commit()
     session.refresh(participant)

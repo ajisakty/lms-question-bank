@@ -45,6 +45,12 @@ ALLOWED_MATERIAL_TYPES = {
 BACKUP_KEEP = 14
 SESSION_COOKIE_NAME = "lms_session"
 
+# One login session per account (see AGENT.md "Login"). Pages ping /api/auth/me every 60 s,
+# so a session stays alive while a page is open; it ends LOGIN_IDLE_SECONDS after the last ping.
+LOGIN_IDLE_SECONDS = 5 * 60
+LOGIN_MAX_SECONDS = 24 * 60 * 60   # at most one day after login
+LOGIN_TOUCH_SECONDS = 30           # write last_seen_at at most this often
+
 # ---------- Exams (Phase 2) ----------
 SECONDS_PER_QUESTION = 90  # 1.5 minutes per question
 PASS_PERCENT = 75          # PASS when correct answers >= 75% of all questions

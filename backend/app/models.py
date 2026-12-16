@@ -74,6 +74,18 @@ class Account(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
 
 
+class LoginSession(SQLModel, table=True):
+    """The ONE active login of an account. The browser cookie holds the token."""
+
+    __tablename__ = "login_session"
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(foreign_key="account.id", unique=True)
+    token: str = Field(index=True)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+    last_seen_at: datetime = Field(default_factory=utcnow, sa_type=UTCDateTime)
+
+
 # ---------- Master data ----------
 # Aircraft type -> ATA chapters (per aircraft) -> ATA sub-chapters (per ATA chapter).
 # Codes are stored as plain strings in other tables (no foreign keys), see AGENT.md.
