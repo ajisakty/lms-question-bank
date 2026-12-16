@@ -47,6 +47,14 @@
           <p id="message" role="alert" hidden></p>
 
           <footer class="flex flex-col items-center gap-gutter-sm border-t border-outline-variant pt-gutter-md">
+            <!-- Examination Agreement: must be ticked before the first Start -->
+            <div id="agreement-row" class="flex w-full flex-wrap items-center justify-center gap-x-gutter-sm gap-y-gutter-xs rounded border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-sm" hidden>
+              <label class="inline-flex cursor-pointer items-center gap-gutter-sm font-body text-body-md text-on-surface">
+                <input id="agree-check" type="checkbox" class="h-4 w-4 rounded-sm border-outline text-primary focus:ring-primary">
+                I have read and agree to the Examination Agreement.
+              </label>
+              <button id="view-agreement" type="button" class="font-label text-label-md text-primary hover:underline">View agreement</button>
+            </div>
             <button id="start-btn" type="button" class="btn-primary w-full px-gutter-xl py-gutter-md sm:w-64" disabled>Start</button>
             <p id="wait-text" class="font-body text-body-md text-on-surface-variant"></p>
           </footer>

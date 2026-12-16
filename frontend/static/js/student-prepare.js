@@ -2,7 +2,10 @@ const sessionId = getParam("session");
 const startButton = document.getElementById("start-btn");
 const waitText = document.getElementById("wait-text");
 const message = document.getElementById("message");
+const agreeCheck = document.getElementById("agree-check");
 let refreshTimer = null;
+let exam = null;          // last preparation data
+let needsAgreement = false;
 
 /** Make numbers and units bold: "48 minutes", "100 marks", "75%", "32 questions", "3,125 marks". */
 function emphasize(text) {
@@ -34,16 +37,24 @@ function renderInstructions(text) {
   warningBlock.hidden = !warning;
 }
 
+/** Start is allowed when the exam is open AND (agreement ticked, or not needed any more). */
+function updateStartButton() {
+  startButton.disabled = !exam || !exam.can_start || (needsAgreement && !agreeCheck.checked);
+}
+
 async function load() {
   try {
-    const exam = await api("GET", `/student/exams/${sessionId}`);
+    exam = await api("GET", `/student/exams/${sessionId}`);
     renderInstructions(exam.instructions);
 
     if (exam.my_status === "submitted") {
       location.href = "/student/finished.html";
       return;
     }
-    startButton.disabled = !exam.can_start;
+    // Only the first Start needs the agreement; "Continue" does not.
+    needsAgreement = exam.my_status === "registered" && !exam.agreed;
+    document.getElementById("agreement-row").hidden = !needsAgreement;
+    updateStartButton();
     startButton.textContent = exam.my_status === "in_progress" ? "Continue" : "Start";
     waitText.textContent = exam.can_start ? "" : "Waiting for the Exam Manager to open the exam…";
 
@@ -58,12 +69,58 @@ async function load() {
 startButton.addEventListener("click", async () => {
   startButton.disabled = true;
   try {
-    await api("POST", `/student/exams/${sessionId}/start`);
+    await api("POST", `/student/exams/${sessionId}/start`, { agreed: agreeCheck.checked });
     location.href = `/student/exam.html?session=${sessionId}`;
   } catch (error) {
     showMessage(message, error.message); // e.g. DEVICE_LOCKED: ask the Exam Manager
-    startButton.disabled = false;
+    updateStartButton();
   }
 });
+
+// ======================= Examination Agreement (popup on this page) =======================
+
+function showAgreement() {
+  const box = document.createElement("div");
+  box.className = "fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/50 p-gutter-lg";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-labelledby", "agreement-title");
+  const [title, ...paragraphs] = exam.agreement.split("\n\n");
+  box.innerHTML = `
+    <div class="flex max-h-full w-full max-w-2xl flex-col rounded-md border border-outline-variant bg-surface-container-lowest shadow-xl">
+      <header class="flex items-center justify-between gap-gutter-md border-b border-outline-variant px-gutter-lg py-gutter-md">
+        <h2 id="agreement-title" class="font-headline text-headline-md text-on-surface">${escapeHtml(title)}</h2>
+        <button type="button" data-close aria-label="Close" class="rounded p-gutter-xs text-on-surface-variant hover:bg-surface-container-low">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+      </header>
+      <div class="flex flex-col gap-gutter-sm overflow-y-auto px-gutter-lg py-gutter-md font-body text-body-lg text-on-surface">
+        ${paragraphs.map((p) => `<p class="text-pretty">${escapeHtml(p)}</p>`).join("")}
+      </div>
+      <footer class="flex items-center justify-end gap-gutter-sm border-t border-outline-variant px-gutter-lg py-gutter-md">
+        <button type="button" data-close class="btn-secondary">Close</button>
+        <button type="button" data-agree class="btn-primary">I agree</button>
+      </footer>
+    </div>`;
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    box.remove();
+    document.getElementById("view-agreement").focus();
+  };
+  const onKey = (event) => { if (event.key === "Escape") close(); };
+  box.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+  box.addEventListener("click", (event) => { if (event.target === box) close(); });
+  box.querySelector("[data-agree]").addEventListener("click", () => {
+    agreeCheck.checked = true;
+    updateStartButton();
+    close();
+  });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(box);
+  box.querySelector("[data-agree]").focus();
+}
+
+document.getElementById("view-agreement").addEventListener("click", showAgreement);
+agreeCheck.addEventListener("change", updateStartButton);
 
 initPage("student").then((user) => user && load());
